@@ -1,8 +1,7 @@
 """DISCO-CMB uses DISCO-EB through its interface, the :mod:`discoeb` package.
 
-Every module of :mod:`discocmb` may import the names :mod:`discoeb` exports
-and the generic numerics of :mod:`discoeb.spline_interpolation`, nothing else
-of DISCO-EB.
+Every module of :mod:`discocmb` may import the names :mod:`discoeb` exports,
+nothing else of DISCO-EB.
 Checked on the import statements, so a private reach across the boundary --
 ``from discoeb.perturbations import _launch`` -- fails here rather than in
 review.
@@ -14,7 +13,7 @@ from pathlib import Path
 import discocmb
 
 PACKAGE = Path(discocmb.__file__).parent
-ALLOWED = {"discoeb", "discoeb.spline_interpolation"}
+ALLOWED = {"discoeb"}
 
 
 def _discoeb_imports(path: Path) -> set[str]:

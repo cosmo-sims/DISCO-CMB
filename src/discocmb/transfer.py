@@ -38,10 +38,10 @@ from typing import NamedTuple
 import jax
 import jax.numpy as jnp
 import numpy as np
-from discoeb.spline_interpolation import spline_interpolation
 from scipy import special
 
 from .sources import assemble_sources
+from .spline_interpolation import spline_interpolation
 
 CACHE_SIZE = 8
 """Number of grid sets whose projection operators and lensing tables stay cached."""

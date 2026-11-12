@@ -109,7 +109,7 @@ def limber_interpolation(ells, k_values, chi):
     Targets outside the solved modes get zero weight.
     """
 
-    from discoeb.spline_interpolation import spline_interpolation
+    from .spline_interpolation import spline_interpolation
 
     k_values = np.asarray(k_values, dtype=np.float64)
     chi = np.asarray(chi, dtype=np.float64)
@@ -346,7 +346,7 @@ def cl_on_every_ell(ells, cl, lmax: int, power: int = 1):
     by 5e-3, so sample every multipole there.
     """
 
-    from discoeb.spline_interpolation import spline_interpolation
+    from .spline_interpolation import spline_interpolation
 
     ells = np.asarray(ells, dtype=np.float64)
     if ells[-1] < lmax:

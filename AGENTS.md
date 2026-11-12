@@ -9,8 +9,7 @@ and `lensing.py`, whose history this repository keeps) on 2026-11-11.
 ## The boundary with DISCO-EB
 
 `discocmb` imports from DISCO-EB's interface, the `discoeb` package itself
-(as `import discoeb as eb`), and the generic `discoeb.spline_interpolation`,
-nothing else (`tests/test_boundary.py` checks the import statements and that
+(as `import discoeb as eb`), and nothing else (`tests/test_boundary.py` checks the import statements and that
 every name used is in `discoeb.__all__`).
 The contract is `eb.solve_eb(cosmologies, k, tau, keep=names,
 extra=components)`: named quantities evaluated in the kernel at the save
@@ -210,3 +209,8 @@ imports `sources`, `lensing` `transfer`, `spectra` both, `main` all;
      `C_2^{pp}` is 1.2 percent low
    - A Bessel table of ~150 multipoles to l = 3000 does not fit a 12 GB device;
      sample the acoustic peaks every 40 (as CLASS does)
+
+7. **spline_interpolation.py** - Natural cubic spline on any grid, batched
+   over `y`'s columns (`spline_interpolation(x, y).evaluate(x_new)`): the
+   transfer refinement in ln k, the Limber weights and `cl_on_every_ell`.
+   Moved from DISCO-EB on 2026-11-12
