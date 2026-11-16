@@ -4,7 +4,7 @@
    (:func:`~discocmb.sources.solve_sources`) integrates every wave mode of
    every cosmology and keeps the source channels at each save time. The
    device then applies the visibility weighting.
-2. **Line-of-sight integration** (:mod:`discocmb.transfer`): shift the
+2. **Line-of-sight integration** (:mod:`discocmb.transfer`): resample the
    sources onto a shared ``chi`` grid, refine them in ``ln k`` and project
    them against Bessel tables into ``Theta_l(k)`` and ``E_l(k)``.
 3. **Power spectra** (:mod:`discocmb.spectra`): TT, TE and EE ``C_l`` and
@@ -24,15 +24,15 @@ import numpy as np
 
 from .grids import CMBGrids, cmb_grids
 from .lensing import lensing_operators, lensing_potential_transfer
-from .sources import as_cosmologies, channels_from_solution, fiducial, solve_sources
+from .sources import as_cosmologies, channels_from_solution, solve_sources
 from .spectra import Spectra, spectra_from_transfer
 from .transfer import (
     TransferBatch,
     TransferGrids,
     k_band,
-    lagrange_shift_stencil,
     projection_k_chunk,
     projection_operator,
+    resample_stencil,
     theta_ell_batch,
 )
 
@@ -57,8 +57,6 @@ def compute_transfer_batch(
     """
 
     batch = as_cosmologies(cosmologies)
-    plain = tuple(eb.as_cosmology(c) for c in batch)
-    tau0_all = eb.conformal_ages(batch)
     if grids is None:
         grids = cmb_grids(
             batch[0],
@@ -67,25 +65,19 @@ def compute_transfer_batch(
             n_save=n_save,
             n_k_fine=n_k_fine,
             k_fine_values=k_fine_values,
-            tau_end=float(np.max(tau0_all)),
         )
-    k_values, ells, k_fine, tau_save = grids
+    k_values, ells, k_fine, tau_save, a_save = grids
     tau0_ref = grids.tau_end
-    if np.max(tau0_all) > tau0_ref * (1.0 + 1.0e-12):
-        raise ValueError(
-            f"a cosmology's tau0 = {np.max(tau0_all):.1f} Mpc lies past the save grid's "
-            f"end {tau0_ref:.1f} Mpc: build the grids with a larger tau_end_margin"
-        )
 
     # 1. Sources: one DISCO-EB launch keeps the source channels at every save.
     # The kept names join the kernel-cache key, so like the right-hand side
     # they compile once per model and no batch uploads anything extra.
     k_sorted = np.sort(np.asarray(k_values, dtype=np.float64))
-    values = solve_sources(batch, k_sorted, tau_save, **solve_kwargs)
-    # (n_cosmo, 6, n_k, n_tau), then the visibility weighting
-    chi_star, channels = channels_from_solution(
-        values, jnp.asarray(tau_save), jnp.asarray(tau0_all)
-    )
+    values = solve_sources(batch, k_sorted, a_save, **solve_kwargs)
+    # (n_cosmo, 7, n_k, n_save), then the visibility weighting. The solve
+    # integrates in the scale factor: each cosmology's conformal times at
+    # the saves, and with them its conformal age, come out of it.
+    tau, chi_star, channels = channels_from_solution(values)
     del values
 
     # 2. Line-of-sight integration onto the shared chi grid.
@@ -94,17 +86,17 @@ def compute_transfer_batch(
     )
     ells_d = jnp.asarray(ells, dtype=jnp.float64)
     k_fine_d = jnp.asarray(k_fine)
-    tau_d = jnp.asarray(tau_save)
-    # Build the per-cosmology arrays (chi shifts, k bands, primordial
-    # amplitudes) as one host array and one device transfer for the batch.
-    # An eager per-cosmology ``jnp`` loop here cost 80 ms of host time a batch
-    # and stalled on the running kernel.
+    # The per-cosmology arrays (resampling stencils, k bands) are batched
+    # device programs: an eager per-cosmology ``jnp`` loop here cost 80 ms of
+    # host time a batch and stalled on the running kernel.
     chi_max = float(tau0_ref - tau_save[0])
-    shift_idx, shift_w = lagrange_shift_stencil(tau_save, tau0_all - tau0_ref)
-    shift_idx, shift_w = jnp.asarray(shift_idx), jnp.asarray(shift_w)
+    shift_idx, shift_w = resample_stencil(tau, jnp.asarray(tau_save), tau0_ref)
     bands = k_band(ells_d, k_fine_d, chi_max, chi_star)
-    T_cmb = jnp.asarray([float(c.T_cmb) for c in plain])
-    k_pivot = float(plain[0].k_pivot)
+    # by key: the base Model type declares no parameters of its own
+    T_cmb = jnp.stack(
+        [jnp.asarray(c.to_dict()["Tcmb"], dtype=jnp.float64) for c in batch]
+    )
+    k_pivot = float(batch[0].to_dict()["k_p"])
 
     # One call for the whole batch, chunked over fine wave modes. That reads
     # the Bessel table once and keeps each chunk within the memory budget.
@@ -112,7 +104,7 @@ def compute_transfer_batch(
     # batch of 128 against 37).
     theta, theta_e = theta_ell_batch(
         channels,
-        tau_d,
+        tau,
         shift_idx,
         shift_w,
         bands,
@@ -120,7 +112,7 @@ def compute_transfer_batch(
         bessel,
         bessel_e,
         k_chunk=projection_k_chunk(
-            len(plain), len(k_fine), len(tau_save), projection_dtype
+            len(batch), len(k_fine), len(tau_save), projection_dtype
         ),
     )
     if lensing_potential_ells is None:
@@ -173,7 +165,7 @@ def compute_cl_power_spectrum_batch(
     EE and BB.
 
     ``cosmologies`` is a list of DISCO-EB cosmologies of one model,
-    ``[discoeb.LCDM(H0=..., ...), ...]`` (or ``discoeb.W0WACDM``, ...).
+    ``[discoeb.LCDM(omega_b=..., ...), ...]`` (or ``discoeb.W0WACDM``, ...).
 
     One modax launch solves every wave mode of every cosmology and returns six
     numbers per save and trajectory, with no history, so only the kernel's own
@@ -183,8 +175,7 @@ def compute_cl_power_spectrum_batch(
     multipoles, fine ``k`` grid and save grid. Build it once from a fiducial
     cosmology and every batch reuses the projection operator. Without it the
     batch's first cosmology shapes the grids from the other keyword
-    arguments, the save grid ends at the batch's largest ``tau0``, and the
-    operator gets rebuilt whenever the grids change.
+    arguments, and the operator gets rebuilt whenever the grids change.
 
     ``projection_dtype`` sets the precision of the projection's matrix
     products: ``float32`` (default, 2.6e-4 in ``D_l``) or ``float64`` (ten
@@ -206,9 +197,8 @@ def compute_cl_power_spectrum_batch(
         **solve_kwargs,
     )
     # 3. Power spectra (and C_l^{psi psi}) with the primordial spectrum.
-    plain = [eb.as_cosmology(c) for c in batch]
-    n_s = jnp.asarray([float(c.n_s) for c in plain])
-    A_s = jnp.asarray([float(c.A_s) for c in plain])
+    n_s = jnp.asarray([float(c.to_dict()["n_s"]) for c in batch])
+    A_s = jnp.asarray([float(c.to_dict()["A_s"]) for c in batch])
     cl, dl, cl_pp = spectra_from_transfer(transfer, tgrids, n_s, A_s)
     if lensing_potential_ells is None:
         return tgrids.ells, cl, dl
@@ -231,19 +221,21 @@ def cl_power_spectrum_jax(
 ):
     """Return ``(ells, C_l, D_l)`` of one cosmology, differentiable in its inputs.
 
-    ``cosmology`` is one DISCO-EB cosmology, ``discoeb.LCDM(H0=..., ...)``.
+    ``cosmology`` is one DISCO-EB cosmology, ``discoeb.LCDM(omega_b=..., ...)``.
 
     ``C_l`` and ``D_l`` are :class:`~discocmb.spectra.Spectra` of shape
     ``(n_ell,)``. ``densities`` (``grhog, grhornomass, grhoc, grhob, grhov``)
-    and ``thermal`` (``YHe, Tcmb, H0, Omegab``) make up DISCO-EB's directed
-    inputs (:data:`discoeb.DIRECTED_NAMES`) and default to the cosmology's
-    own. Pass them as JAX values to differentiate the spectra with respect to
+    and ``thermal`` (``YHe, Tcmb``) lead DISCO-EB's directed inputs
+    (:data:`discoeb.DIRECTED_NAMES`) and default to the cosmology's own.
+    Pass them as JAX values to differentiate the spectra with respect to
     them.
 
     The kernel forms the derivative itself. It carries forward sensitivities
     through the hierarchy and the recombination history, and the source
-    algebra sees the densities again, so nothing stores a history. The grids,
-    ``tau0`` and the reionization redshift stay fixed.
+    algebra sees the densities again, so nothing stores a history. The
+    conformal times of the saves are kept quantities too, so the derivative
+    carries the conformal age and the distance to every source. The grids
+    stay fixed.
 
     This runs :func:`compute_transfer_batch` and
     :func:`~discocmb.spectra.spectra_from_transfer` on a batch of one. The
@@ -252,15 +244,14 @@ def cl_power_spectrum_jax(
     ``float32`` costs 2.6e-4 in ``D_l``, too much for a derivative.
     """
 
-    given = cosmology
-    cosmology, _ = fiducial(given)
+    (given,) = as_cosmologies(cosmology, "the cosmology")
     inputs = None
     if densities is not None or thermal is not None:
         own = jnp.asarray(eb.directed_inputs(given)[0])
         inputs = jnp.concatenate(
             [
                 own[:5] if densities is None else jnp.asarray(densities, jnp.float64),
-                own[5:] if thermal is None else jnp.asarray(thermal, jnp.float64),
+                own[5:7] if thermal is None else jnp.asarray(thermal, jnp.float64),
             ]
         )[None]
     transfer, tgrids = compute_transfer_batch(
@@ -278,7 +269,7 @@ def cl_power_spectrum_jax(
     cl, dl, _ = spectra_from_transfer(
         transfer,
         tgrids,
-        jnp.asarray([float(cosmology.n_s)]),
-        jnp.asarray([float(cosmology.A_s)]),
+        jnp.asarray([float(given.to_dict()["n_s"])]),
+        jnp.asarray([float(given.to_dict()["A_s"])]),
     )
     return tgrids.ells, Spectra(*(c[0] for c in cl)), Spectra(*(d[0] for d in dl))

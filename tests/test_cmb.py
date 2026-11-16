@@ -219,8 +219,8 @@ def _spectrum_kwargs(batch):
     ``batch`` is a list of DISCO-EB cosmologies of one model.
 
     Built once and passed as ``grids``, as an inference loop would: the
-    projection operator is then shared by every batch, and the save grid ends a
-    margin past the fiducial's ``tau0`` to cover the batches' spread.
+    projection operator is then shared by every batch, each resampled from
+    its own conformal times onto the fiducial's distances.
     """
 
     from discocmb.grids import cmb_grids, cmb_k_grid
@@ -245,8 +245,8 @@ def test_projection_reproduces_the_bessel_transfer_of_a_delta_source():
 
     from discocmb.sources import SOURCE_CHANNELS
     from discocmb.transfer import (
-        lagrange_shift_stencil,
         projection_operator,
+        resample_stencil,
         theta_ell_batch,
     )
 
@@ -267,13 +267,22 @@ def test_projection_reproduces_the_bessel_transfer_of_a_delta_source():
     interp, bessel, bessel_e, _ = projection_operator(
         ells, k, k, tau, tau0, dtype=jnp.float64
     )
-    idx, w = lagrange_shift_stencil(tau, 0.0)
+    # sampled at the grid's own times: the resampling is the identity
+    idx, w = resample_stencil(jnp.asarray(tau)[None], jnp.asarray(tau), tau[-1])
+    from discocmb.transfer import shift_onto_chi
+
+    np.testing.assert_allclose(
+        np.asarray(shift_onto_chi(jnp.asarray(gaussian)[None], idx, w))[0],
+        gaussian,
+        rtol=1e-12,
+        atol=1e-300,
+    )
     band = jnp.ones((1, len(ells), len(k)), dtype=bool)
     theta, theta_e = theta_ell_batch(
         jnp.asarray(channels),
-        jnp.asarray(tau),
-        jnp.asarray(idx)[None],
-        jnp.asarray(w)[None],
+        jnp.asarray(tau)[None],
+        idx,
+        w,
         band,
         interp,
         bessel,
@@ -537,14 +546,15 @@ def test_power_spectra_derivatives(benchmark):
 
     import jax
     import jax.numpy as jnp
-    from discoeb import LCDM, density_coefficients
+    from discoeb import LCDM, directed_inputs
 
     from discocmb.main import cl_power_spectrum_jax
 
     cosmology = _perturbed_cosmologies(1)[0]
     kwargs = _spectrum_kwargs(cosmologies_of(LCDM, [cosmology]))
+    # grhog, grhornomass, grhoc, grhob, grhov: the first five directed inputs
     densities = jnp.asarray(
-        np.asarray(density_coefficients(LCDM.from_dict(cosmology)), dtype=np.float64)
+        np.asarray(directed_inputs(cosmologies_of(LCDM, cosmology)))[0, :5]
     )
     assert densities.shape == (len(DENSITY_NAMES),)
 
@@ -655,7 +665,7 @@ def test_sources_come_from_the_component_model():
 
     import jax.numpy as jnp
     from cosmologies import REFERENCE_COSMOLOGY
-    from discoeb import LCDM, as_cosmology
+    from discoeb import LCDM
 
     # White-box: the kernel's parameter rows, which the interface does not expose.
     from discoeb.solver._kernel import make_params, parameter_layout
@@ -668,17 +678,19 @@ def test_sources_come_from_the_component_model():
     y = rng.normal(size=(n_k, n_tau, model.nvar))
     k = np.geomspace(1e-3, 0.3, n_k)
     a = np.geomspace(1e-3, 1e-2, n_tau)
-    params = make_params(as_cosmology(REFERENCE_COSMOLOGY), k, 14000.0, model=LCDM.spec)
+    params = make_params(cosmologies_of(LCDM, REFERENCE_COSMOLOGY), k, model=LCDM.spec)
     columns = parameter_layout(LCDM).columns
+    # a time with every mode outside k tau = 45, where the radiation is not
+    # yet replaced by its streaming solution and the written-out sources
+    # hold. The conformal time is a state of the joint model.
+    y[..., model.index["tau"]] = 10.0
     row = {name: float(params[0, column]) for name, column in columns.items()}
     densities = params[0, :5]
 
     reference = _reference_sources(model.index, y, k, a, densities)
     base = dict(row)
     base.update(model.state_values(jnp.asarray(y), xp=jnp))
-    # a time with every mode outside k tau = 45, where the radiation is not
-    # yet replaced by its streaming solution and the written-out sources hold
-    base.update(k=jnp.asarray(k)[:, None], a=jnp.asarray(a)[None, :], tau=10.0)
+    base.update(k=jnp.asarray(k)[:, None], a=jnp.asarray(a)[None, :])
     channels = jnp.stack(
         model.evaluate("m0", "m1", "m2", "phi", math=jnp, **base), axis=0
     )
@@ -694,14 +706,14 @@ def test_sources_come_from_the_component_model():
     }
     quantities = model.build_function(
         ("m0", "m1", "m2", "phi"),
-        inputs=("y", "tau", "a"),
+        inputs=("y", "a"),
         params=columns,
         **host,
     )
     for i in range(n_k):
         for j in range(n_tau):
             p = params[i].copy()
-            out = quantities(tuple(y[i, j]), 10.0, float(a[j]), tuple(p))
+            out = quantities(tuple(y[i, j]), float(a[j]), tuple(p))
             np.testing.assert_allclose(
                 np.asarray(out), np.asarray(channels[:, i, j]), rtol=1e-12
             )

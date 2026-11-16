@@ -18,7 +18,9 @@ reionized universe still has visibility.
 
 **Projection.** :func:`projection_operator` and :func:`theta_ell_batch` work
 as matrix products on grids the batch shares. A 4-point Lagrange stencil
-shifts each cosmology's sources onto one grid ``chi = tau0_ref - tau``, a
+(:func:`resample_stencil`) resamples each cosmology's sources, saved at
+shared scale factors and so at conformal times of its own, onto one grid
+``chi = tau0_ref - tau``, a
 precomputed spline matrix refines them in ``ln k``, and a batched GEMM
 contracts them against one weighted table of ``j_l``, ``j_l'`` and ``j_l''``.
 The shared ``chi`` grid costs 2e-4 in ``D_l`` and ``float32`` another 2.6e-4.
@@ -48,9 +50,19 @@ CACHE_SIZE = 8
 
 
 SHIFT_STENCIL = 4
-"""Points of the Lagrange stencil that shifts sources onto the shared ``chi`` grid.
+"""Points of the Lagrange stencil that resamples sources onto the shared ``chi`` grid.
 
 4 (cubic) leaves 2e-4 in ``D_l``, 2 (linear) 7e-3."""
+
+RESAMPLE_STENCIL = 5
+"""Points of :func:`resample_stencil`'s Lagrange stencil, centred on the node nearest each target.
+
+Odd, so that the interpolant is smooth where a target sits on a node,
+which is every target of the fiducial cosmology. An even stencil changes
+sides there: the 4-point one left a kink in the conformal times whose two
+slopes differed by 15 percent of ``dD_l/domega_b``, of which ``jax.jvp``
+returned one and a central difference the mean (2026-11-19). The 5-point
+slope at a node is that mean."""
 
 PROJECTION_BUDGET_BYTES = 1.0e9
 """Device memory for one projection chunk's fine-``k`` sources. It sets how many
@@ -219,6 +231,48 @@ def lagrange_shift_stencil(tau, delta, order=SHIFT_STENCIL):
     return i0, w
 
 
+@jax.jit
+def resample_stencil(tau, tau_save, tau0_ref, order=RESAMPLE_STENCIL):
+    """Return the stencil ``(i0, w)`` that puts each cosmology's sources on the shared ``chi`` grid.
+
+    ``tau`` is ``(n_c, n_save)``, each cosmology's conformal times at the
+    saved scale factors, its last the conformal age ``tau0``. The shared grid
+    is ``chi = tau0_ref - tau_save``, which a cosmology reaches at ``tau0 -
+    chi``. ``i0`` is ``(n_c, n_save)`` and ``w`` is ``(n_c, n_save, order)``,
+    with ``f(tau0 - chi_j) ~ sum_a w[c, j, a] f(tau[c, i0[c, j] + a])``, the
+    Lagrange polynomial through ``order`` of the cosmology's own points,
+    those about the point nearest the target.
+    Targets before its first point clamp to it, where the sources vanish.
+    For the fiducial, whose times are ``tau_save``, it is the identity.
+
+    Like :func:`lagrange_shift_stencil` for a constant shift, but on the
+    device, since the times come out of the solve, and differentiable in
+    them through the weights.
+    """
+
+    tau_save = jnp.asarray(tau_save)
+    n = tau.shape[1]
+    target = tau[:, -1:] - (tau0_ref - tau_save)[None, :]
+    target = jnp.clip(target, tau[:, :1], tau[:, -1:])
+    fixed = jax.lax.stop_gradient(tau)
+    above = jnp.clip(jax.vmap(jnp.searchsorted)(fixed, target), 1, n - 1)
+    to_above = jnp.take_along_axis(fixed, above, axis=1) - target
+    to_below = target - jnp.take_along_axis(fixed, above - 1, axis=1)
+    nearest = jnp.where(to_above <= to_below, above, above - 1)
+    i0 = jnp.clip(nearest - order // 2, 0, n - order)
+    nodes = jnp.stack(
+        [jnp.take_along_axis(tau, i0 + a, axis=1) for a in range(order)], axis=-1
+    )
+    w = jnp.ones(target.shape + (order,))
+    for a in range(order):
+        for b in range(order):
+            if a != b:
+                w = w.at[..., a].multiply(
+                    (target - nodes[..., b]) / (nodes[..., a] - nodes[..., b])
+                )
+    return i0, w
+
+
 def shift_onto_chi(x, shift_idx, shift_w):
     """Shift ``x``, ``(n_c, ..., n_tau)``, onto the shared ``chi`` grid along its last axis.
 
@@ -331,9 +385,10 @@ def theta_ell_batch(
 ):
     """Return ``(Theta_l, E_l)`` at ``k_fine`` for a batch, each ``(n_c, n_ell, n_k_fine)`` in float64.
 
-    ``channels`` is ``(n_c, 5, n_k, n_tau)`` on the shared save grid.
+    ``channels`` is ``(n_c, 5, n_k, n_save)`` at the saved scale factors and
+    ``tau``, ``(n_c, n_save)``, each cosmology's conformal times there.
     ``shift_idx`` and ``shift_w`` hold each cosmology's stencil from
-    :func:`lagrange_shift_stencil`, and ``band`` is the ``(n_c, n_ell,
+    :func:`resample_stencil`, and ``band`` is the ``(n_c, n_ell,
     n_k_fine)`` mask of :func:`k_band`. ``interp``, ``bessel`` and
     ``bessel_e`` come from :func:`projection_operator`.
 
@@ -344,7 +399,7 @@ def theta_ell_batch(
     """
 
     dtype = bessel.dtype
-    sources = assemble_sources(channels, tau[None, None, :])  # (c, 3, k, tau)
+    sources = assemble_sources(channels, tau[:, None, :])  # (c, 3, k, tau)
     shifted = shift_onto_chi(sources, shift_idx, shift_w).astype(dtype)
     n_fine = interp.shape[0]
     step = n_fine if k_chunk is None else max(1, min(int(k_chunk), n_fine))

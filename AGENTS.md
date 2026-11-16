@@ -11,31 +11,37 @@ and `lensing.py`, whose history this repository keeps) on 2026-11-11.
 `discocmb` imports from DISCO-EB's interface, the `discoeb` package itself
 (as `import discoeb as eb`), and nothing else (`tests/test_boundary.py` checks the import statements and that
 every name used is in `discoeb.__all__`).
-The contract is `eb.solve_eb(cosmologies, k, tau, keep=names,
-extra=components)`: named quantities evaluated in the kernel at the save
-times, the line-of-sight sources being the `LineOfSightSources` component
+The contract is `eb.solve_eb(cosmologies, k, a, keep=names,
+extra=components)`: named quantities evaluated in the kernel at the saved
+scale factors, the line-of-sight sources being the `LineOfSightSources` component
 (`sources.py`) passed as `extra`; error weights by state name; differentiable in
-`DIFFERENTIABLE_PARAMETERS` or in the nine `DIRECTED_NAMES` inputs passed as
-`inputs=` (`eb.directed_inputs` gives a cosmology's). Grids read
-`background_history`, `density_coefficients` and `conformal_ages`. A change
+`DIFFERENTIABLE_PARAMETERS` or in the seven leading `DIRECTED_NAMES` inputs
+(five densities, `YHe`, `Tcmb`) passed as `inputs=` (`eb.directed_inputs`
+gives a cosmology's). DISCO-EB integrates in the scale factor with no
+background pass (2026-11-17), so nothing here reads a background function:
+the conformal time is a kept state, `tau` (the seventh of `SOURCE_KEEP`),
+and its last value a cosmology's conformal age. A change
 here that seems to need a private DISCO-EB name should add to DISCO-EB's
 `__init__.py` instead. Only the white-box test
 `test_sources_come_from_the_component_model` reads `discoeb.kernel`
 directly.
 
 Since 2026-11-15 a DISCO-EB model is a class and a cosmology an instance of
-it, `discoeb.LCDM(H0=..., Omegam=..., ...)` (also `LCDM_MNU`, `W0WACDM`,
+it, `discoeb.LCDM(omega_b=..., omega_c=..., omega_de=..., ...)` in physical
+densities, or `LCDM.from_density_parameters(Omegam=..., Omegab=..., H0=...,
+...)` (also `LCDM_MNU`, `W0WACDM`,
 `W0WACDM_MNU` or a user's class), and every solve takes one cosmology or a
 list of one model's. So do the entry points here:
 `compute_cl_power_spectrum_batch`, `compute_transfer_batch` and
 `solve_sources` take the list (`sources.as_cosmologies` checks it),
 `cl_power_spectrum_jax`, `cmb_grids`, `cmb_k_grid` and `cmb_tau_grid` one
-cosmology (`sources.fiducial` gives its hashable `eb.as_cosmology` form,
+cosmology (`sources.fiducial` gives its parameters as a sorted tuple,
 which the grid caches key on, and its class; `sources.cosmology_of` turns
 the pair back into a cosmology). `polarization_error_weights` and
 `source_model` take the model class. Tests holding parameter dictionaries
-go through `tests/cosmologies.cosmologies_of(model, params)`, which is
-`model.from_dict` over one or a list.
+go through `tests/cosmologies.cosmologies_of(model, params)`, which converts
+a dictionary in `Omegam`, `Omegab` and `H0` (`spec.physical_parameters`)
+and is `model.from_dict` over one or a list.
 
 ## Development
 
@@ -144,16 +150,31 @@ imports `sources`, `lensing` `transfer`, `spectra` both, `main` all;
      scalar `atol = 1e-8` at 6x
 
 2. **grids.py** - Adaptive k and tau grids, shaped by a fiducial cosmology
-   - The grid summary (`tau_star`, `r_s`, `k_D`, ...) reads the opacity from
-     one trajectory of `solve_sources`, the kernel the spectra use, so it
-     compiles nothing new; that is why `grids` imports `sources`
+   - The grid summary (`tau_star`, `r_s`, `k_D`, ...) reads the opacity and
+     the conformal time from one trajectory of `solve_sources`, the kernel
+     the spectra use, on a logarithmic grid of the scale factor, so it
+     compiles nothing new and integrates nothing beside the solve; that is
+     why `grids` imports `sources`
    - `cmb_grids(fiducial, ...)` builds the `CMBGrids` (wave modes, multipoles,
      fine k grid, save grid) once; passed as `grids=` to
      `compute_cl_power_spectrum_batch` they fix the projection operator across
-     batches (else it is rebuilt per batch, 0.3 s). The save grid ends
-     `TAU_END_MARGIN` (1 percent) past the fiducial's tau0: every cosmology's
-     tau0 must lie below it (`ValueError` otherwise), and the shift onto the
-     fiducial grid costs 2.7e-4 in D_l at 1 percent, 1e-3 at 2, 4e-3 at 5.
+     batches (else it is rebuilt per batch, 0.3 s). The solve saves at
+     `a_save`, the scale factors where the fiducial has the conformal times
+     `tau_save` (`scale_factors_at`), from `A_START` to 1. Every cosmology
+     reaches times of its own there, kept as `tau`, and
+     `transfer.resample_stencil` (JAX, on the device, differentiable in the
+     times) puts its sources on the fiducial's `chi = tau0_ref - tau_save`
+     by a 5-point Lagrange stencil through its own points, centred on the
+     point nearest each target (`RESAMPLE_STENCIL`; 4 points until
+     2026-11-19): the constant shift of before 2026-11-17, generalised.
+     The fiducial's targets sit on its own points, where an even stencil
+     changes sides and leaves a kink in the times: the two slopes differed
+     by 15 percent of `dD_l/domega_b`, `jax.jvp` returned one and a central
+     difference their mean, which is the 5-point slope. There is no margin and no
+     `ValueError` any more; a conformal age away from the fiducial's costs
+     resolution as the shift did (2.7e-4 in D_l at 1 percent, 1e-3 at 2,
+     4e-3 at 5). Measured on the 128 batch against the tau solve: 414 ms
+     (404), one cosmology 216 ms (225), same gates against CLASS.
      A fresh 128-batch then costs ~1.0 s (thermo 0.3, kernel 0.6)
 
 3. **transfer.py** - Line-of-sight integration: `Theta_l(k)` and `E_l(k)`

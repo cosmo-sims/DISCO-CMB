@@ -65,7 +65,7 @@ This example computes the unlensed spectra of three flat LCDM cosmologies that d
 from discoeb import LCDM
 from discocmb import cmb_grids, compute_cl_power_spectrum_batch
 
-planck = LCDM(
+planck = LCDM.from_density_parameters(
     Omegam=0.3144,
     Omegab=0.04939,
     H0=67.32,

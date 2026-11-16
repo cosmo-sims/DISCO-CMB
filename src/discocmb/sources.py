@@ -39,13 +39,13 @@ import jax.numpy as jnp
 import numpy as np
 from discoeb import Component
 
-SOURCE_CHANNELS = 6
+SOURCE_CHANNELS = 7
 """Numbers the solve keeps per save (:data:`SOURCE_KEEP`).
 
-``m0, m1, m2, phi, kappa', kappa``: the three unweighted sources, the Weyl
-potential, the opacity and the optical depth from ``tau_start``.
-:func:`weight_channels` turns them into ``S_noisw, S_j1, S_j2, phi,
-exp(-kappa)``."""
+``m0, m1, m2, phi, kappa', kappa, tau``: the three unweighted sources, the
+Weyl potential, the opacity, the optical depth from the start and the
+conformal time. :func:`weight_channels` turns the first six into ``S_noisw,
+S_j1, S_j2, phi, exp(-kappa)``."""
 
 WEIGHTED_CHANNELS = 5
 """Numbers per save after weighting: ``S_noisw, S_j1, S_j2, phi, exp(-kappa)``."""
@@ -199,48 +199,49 @@ def visibility_on_grid(tau_grid, opacity, tau_save, tau0):
 # =============================================================================
 
 
-def weight_channels(channels, tau_save, tau0):
-    """Turn the six kept channels into ``S_noisw, S_j1, S_j2, phi, exp(-kappa)``.
+def weight_channels(channels):
+    """Turn the kept channels into ``S_noisw, S_j1, S_j2, phi, exp(-kappa)``.
 
-    ``channels`` is ``(n_cosmo, 6, n_k, n_tau)`` and ``tau0`` holds the
-    conformal ages. The optical depth to today is ``kappa(tau_0) -
-    kappa(tau)``, with ``kappa(tau_0)`` read at the last save. The large
-    early-time part cancels in the difference, so ``exp(-kappa)`` keeps the
-    accuracy of the kernel's increments. The sources vanish past each
-    cosmology's ``tau_0``.
+    ``channels`` is ``(n_cosmo, 7, n_k, n_save)``, the last save today. The
+    optical depth to today is ``kappa(tau_0) - kappa(tau)``, with
+    ``kappa(tau_0)`` read at the last save. The large early-time part
+    cancels in the difference, so ``exp(-kappa)`` keeps the accuracy of the
+    kernel's increments.
     """
 
-    m0, m1, m2, phi, kappa_prime, kappa = (
-        channels[:, i] for i in range(SOURCE_CHANNELS)
-    )
-    kappa_end = kappa[:, :, -1:]
-    live = jnp.asarray(tau_save)[None, None, :] <= jnp.asarray(tau0)[:, None, None]
-    emk = jnp.where(live, jnp.exp(-(kappa_end - kappa)), 0.0)
+    m0, m1, m2, phi, kappa_prime, kappa = (channels[:, i] for i in range(6))
+    emk = jnp.exp(-(kappa[:, :, -1:] - kappa))
     g = kappa_prime * emk
     return jnp.stack([g * m0, g * m1, g * m2, phi, emk], axis=1)
 
 
 @jax.jit
-def channels_from_solution(recorded, tau_save, tau0):
-    """Return ``(chi_star, weighted channels)`` from the kept ``(n_cosmo, 6, n_k, n_tau)``.
+def channels_from_solution(recorded):
+    """Return ``(tau, chi_star, weighted channels)`` from the kept ``(n_cosmo, 7, n_k, n_save)``.
 
-    Applies :func:`weight_channels` and finds ``chi_star = tau0 - tau_star``,
-    the distance to each cosmology's visibility peak. The first wave mode
-    suffices for the peak since every mode shares the recombination history.
-    Jitting it as one program avoids a dozen eager passes over a gigabyte of
-    sources.
+    ``tau``, ``(n_cosmo, n_save)``, holds each cosmology's conformal time at
+    the saved scale factors, a state of the solve whose last value is its
+    conformal age ``tau0``. Applies :func:`weight_channels` and finds
+    ``chi_star = tau0 - tau_star``, the distance to each cosmology's
+    visibility peak. The first wave mode suffices for both since every mode
+    shares the background. Jitting it as one program avoids a dozen eager
+    passes over a gigabyte of sources.
     """
 
-    weighted = weight_channels(recorded, tau_save, tau0)
-    g = recorded[:, 4, 0] * weighted[:, 4, 0]  # kappa' exp(-kappa), zero past tau0
-    return tau0 - tau_save[jnp.argmax(g, axis=1)], weighted
+    weighted = weight_channels(recorded)
+    tau = recorded[:, 6, 0]
+    g = recorded[:, 4, 0] * weighted[:, 4, 0]  # kappa' exp(-kappa)
+    peak = jnp.argmax(g, axis=1)
+    tau_star = jnp.take_along_axis(tau, peak[:, None], axis=1)[:, 0]
+    return tau, tau[:, -1] - tau_star, weighted
 
 
 def assemble_sources(channels, tau):
     """Return ``(S, S_j1, S_j2)`` as ``(..., 3, n_k, n_tau)`` from the weighted channels.
 
-    ``channels`` is ``(..., 5, n_k, n_tau)``. Centered differences of ``phi``
-    give the ISW term.
+    ``channels`` is ``(..., 5, n_k, n_tau)`` and ``tau`` their conformal
+    times, broadcastable against the last two axes. Centered differences of
+    ``phi`` give the ISW term.
     """
 
     s_noisw, s_j1, s_j2, phi, emk = (
@@ -260,11 +261,13 @@ def assemble_sources(channels, tau):
 # device.
 
 
-SOURCE_KEEP = ("m0", "m1", "m2", "phi", "opacity", "kappa")
+SOURCE_KEEP = ("m0", "m1", "m2", "phi", "opacity", "kappa", "tau")
 """What :func:`solve_sources` keeps at every save, in channel order.
 
 The three unweighted CAMB-form sources without ISW, the Weyl potential, the
-opacity ``kappa'`` and the optical depth ``kappa``. It leaves out ``phi'``
+opacity ``kappa'``, the optical depth ``kappa`` and the conformal time
+``tau``: the solve integrates in the scale factor, and ``tau`` is a state
+whose value today is the conformal age. It leaves out ``phi'``
 on purpose. Late-time ``phi'`` is a small residual of large terms that cancel,
 so the analytic derivative amplifies the solver's state error. Differencing
 saved potentials cancels that error, which :func:`assemble_sources` does."""
@@ -278,7 +281,7 @@ def as_cosmologies(cosmologies, what: str = "cosmologies") -> list[eb.Model]:
         items = None
     if items is None or not all(isinstance(c, eb.Model) for c in items):
         raise TypeError(
-            f"{what} must be a DISCO-EB cosmology, such as discoeb.LCDM(H0=..., ...), "
+            f"{what} must be a DISCO-EB cosmology, such as discoeb.LCDM(omega_b=..., ...), "
             f"or a non-empty list of them, not {type(cosmologies).__name__}"
         )
     if len({type(c) for c in items}) > 1:
@@ -287,10 +290,10 @@ def as_cosmologies(cosmologies, what: str = "cosmologies") -> list[eb.Model]:
 
 
 def fiducial(cosmology) -> tuple:
-    """Return ``(hashable parameters, model)`` of one cosmology, ``discoeb.LCDM(H0=..., ...)``.
+    """Return ``(hashable parameters, model)`` of one cosmology, ``discoeb.LCDM(omega_b=..., ...)``.
 
-    The parameters are :func:`discoeb.as_cosmology`'s form, which the grid
-    caches key on, and the model is the cosmology's class.
+    The parameters are the cosmology's as a sorted tuple of ``(name,
+    float)``, which the grid caches key on, and the model is its class.
     """
 
     items = as_cosmologies(cosmology, "the fiducial cosmology")
@@ -299,24 +302,23 @@ def fiducial(cosmology) -> tuple:
             f"the fiducial cosmology must be one cosmology, got {len(items)}; "
             "pass cosmologies[0]"
         )
-    return eb.as_cosmology(items[0]), type(items[0])
+    parameters = tuple(sorted((k, float(v)) for k, v in items[0].to_dict().items()))
+    return parameters, type(items[0])
 
 
 def cosmology_of(parameters, model) -> eb.Model:
     """Return the cosmology of :func:`fiducial`'s ``(parameters, model)``."""
 
-    return model.from_dict(
-        {**parameters.to_background_params(), "k_p": parameters.k_pivot}
-    )
+    return model(**dict(parameters))
 
 
-def solve_sources(cosmologies, k_values, tau_save, *, inputs=None, **solve_kwargs):
-    """Solve a batch and return its source channels, ``values`` of ``(n_cosmo, 6, n_k, n_tau)``.
+def solve_sources(cosmologies, k_values, a_save, *, inputs=None, **solve_kwargs):
+    """Solve a batch and return its source channels, ``values`` of ``(n_cosmo, 7, n_k, n_save)``.
 
     ``cosmologies`` is one DISCO-EB cosmology or a list of one model's,
-    ``[discoeb.LCDM(H0=..., ...), ...]``. Runs one :func:`discoeb.solve_eb` launch
-    that keeps :data:`SOURCE_KEEP`.
-    ``tau_save`` starts at ``TAU_START``. The launch uses
+    ``[discoeb.LCDM(omega_b=..., ...), ...]``. Runs one :func:`discoeb.solve_eb` launch
+    that keeps :data:`SOURCE_KEEP` at the scale factors ``a_save``, from
+    ``discoeb.A_START`` to 1. The launch uses
     :func:`polarization_error_weights` unless ``solve_kwargs`` has
     ``error_weights``. Pass DISCO-EB's directed ``inputs`` to differentiate
     with respect to them (:func:`~discocmb.main.cl_power_spectrum_jax`).
@@ -328,7 +330,7 @@ def solve_sources(cosmologies, k_values, tau_save, *, inputs=None, **solve_kwarg
     return eb.solve_eb(
         batch,
         k_values,
-        tau_save,
+        a_save,
         keep=SOURCE_KEEP,
         extra=(LineOfSightSources,),
         inputs=inputs,

@@ -32,11 +32,17 @@ BATCH_SIZE_CASES = [pytest.param(1, id="N1"), pytest.param(128, id="N128")]
 
 
 def cosmologies_of(model, params):
-    """The DISCO-EB cosmologies of parameter dictionaries: one for a dictionary, a list for a list."""
+    """The DISCO-EB cosmologies of parameter dictionaries: one for a dictionary, a list for a list.
 
-    if isinstance(params, dict):
-        return model.from_dict(params)
-    return [model.from_dict(p) for p in params]
+    A dictionary in ``Omegam``, ``Omegab`` and ``H0`` is converted to the
+    model's physical densities first.
+    """
+
+    if not isinstance(params, dict):
+        return [cosmologies_of(model, p) for p in params]
+    if "Omegam" in params:
+        params = model.spec.physical_parameters(params)
+    return model.from_dict(params)
 
 
 def _perturbed_cosmologies(n):

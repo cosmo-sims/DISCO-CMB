@@ -57,7 +57,6 @@ jax.config.update("jax_enable_x64", True)
 import numpy as np
 from discoeb import (
     LCDM,
-    conformal_ages,
     matter_power_spectrum,
     solve_eb,
 )
@@ -74,7 +73,7 @@ def cosmologies(n, offset):
         omega_c = 0.1201075 * (1.0 - 0.008 * phase)
         h = 0.6732117 * (1.0 + 0.004 * np.sin(np.pi * phase))
         out.append(
-            LCDM(
+            LCDM.from_density_parameters(
                 Omegam=(omega_b + omega_c) / h**2,
                 Omegab=omega_b / h**2,
                 A_s=2.100549e-9,
@@ -100,22 +99,21 @@ def timed(f, *args, **kwargs):
 
 # Matter power spectrum: one solve_eb launch, then P(k) from what it kept.
 def matter_power(k, batch):
-    tau0 = conformal_ages(batch)
-    keep = ("clxc", "clxb", "z", "vb")
-    values = solve_eb(  # (cosmology, name, k, tau)
+    keep = ("clxc", "clxb")
+    values = solve_eb(  # (cosmology, name, k, a)
         batch,
         k,
-        tau0.max().reshape(1),
+        [1.0],  # the scale factor today
         keep=keep,
         thermo_weight=0.1,  # P(k) needs no tight recombination history
     )
     today = dict(zip(keep, jnp.unstack(values[..., -1], axis=1)))
     params = {
         key: jnp.asarray([getattr(c, key) for c in batch])
-        for key in ("Omegam", "Omegab", "A_s", "n_s", "k_p")
+        for key in ("omega_c", "omega_b", "A_s", "n_s", "k_p")
     }
     batched = jax.vmap(matter_power_spectrum, in_axes=(None,))
-    return batched(k, **today, tau0=tau0, **params)
+    return batched(k, **today, **params)
 
 
 _, pk_compile = timed(matter_power, k, first)
