@@ -31,6 +31,14 @@ DENSITY_NAMES = ("grhog", "grhornomass", "grhoc", "grhob", "grhov")
 BATCH_SIZE_CASES = [pytest.param(1, id="N1"), pytest.param(128, id="N128")]
 
 
+def cosmologies_of(model, params):
+    """The DISCO-EB cosmologies of parameter dictionaries: one for a dictionary, a list for a list."""
+
+    if isinstance(params, dict):
+        return model.from_dict(params)
+    return [model.from_dict(p) for p in params]
+
+
 def _perturbed_cosmologies(n):
     """Return deterministic nearby flat LCDM parameter dictionaries."""
 

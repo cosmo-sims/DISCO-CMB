@@ -10,7 +10,7 @@ thermal history itself.
 
 import numpy as np
 import pytest
-from cosmologies import _perturbed_cosmologies
+from cosmologies import _perturbed_cosmologies, cosmologies_of
 from test_cmb import _assert_matches_class, _cuda_available
 
 # Multipoles of the spectrum check: the reionization bumps (l < 20) and the peaks.
@@ -54,6 +54,7 @@ def test_power_spectra_with_reionization_match_class():
     """Unlensed TT, TE and EE D_l of a batch with tau_reio from 0.04 to 0.07 against CLASS reio_camb."""
 
     import jax
+    from discoeb import LCDM
 
     from discocmb.grids import cmb_grids, cmb_k_grid
     from discocmb.main import compute_cl_power_spectrum_batch
@@ -63,11 +64,16 @@ def test_power_spectra_with_reionization_match_class():
         {**c, "tau_reio": t}
         for c, t in zip(_perturbed_cosmologies(4), np.linspace(0.04, 0.07, 4))
     ]
-    k_values = cmb_k_grid(cosmologies[0], n=128, mode="ode", k_min=1.0e-5, k_max=0.5)
+    batch = cosmologies_of(LCDM, cosmologies)
+    k_values = cmb_k_grid(batch[0], n=128, mode="ode", k_min=1.0e-5, k_max=0.5)
     grids = cmb_grids(
-        cosmologies[0], k_values=k_values, ells=TT_ELLS, n_save=1000, n_k_fine=1500
+        batch[0],
+        k_values=k_values,
+        ells=TT_ELLS,
+        n_save=1000,
+        n_k_fine=1500,
     )
-    _, _, dl = compute_cl_power_spectrum_batch(cosmologies, grids=grids)
+    _, _, dl = compute_cl_power_spectrum_batch(batch, grids=grids)
     dl = jax.block_until_ready(dl)
 
     dl_class = []

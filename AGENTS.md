@@ -20,8 +20,22 @@ times, the line-of-sight sources being the `LineOfSightSources` component
 `background_history`, `density_coefficients` and `conformal_ages`. A change
 here that seems to need a private DISCO-EB name should add to DISCO-EB's
 `__init__.py` instead. Only the white-box test
-`test_sources_come_from_the_component_model` reads `discoeb.perturbations`
+`test_sources_come_from_the_component_model` reads `discoeb.kernel`
 directly.
+
+Since 2026-11-15 a DISCO-EB model is a class and a cosmology an instance of
+it, `discoeb.LCDM(H0=..., Omegam=..., ...)` (also `LCDM_MNU`, `W0WACDM`,
+`W0WACDM_MNU` or a user's class), and every solve takes one cosmology or a
+list of one model's. So do the entry points here:
+`compute_cl_power_spectrum_batch`, `compute_transfer_batch` and
+`solve_sources` take the list (`sources.as_cosmologies` checks it),
+`cl_power_spectrum_jax`, `cmb_grids`, `cmb_k_grid` and `cmb_tau_grid` one
+cosmology (`sources.fiducial` gives its hashable `eb.as_cosmology` form,
+which the grid caches key on, and its class; `sources.cosmology_of` turns
+the pair back into a cosmology). `polarization_error_weights` and
+`source_model` take the model class. Tests holding parameter dictionaries
+go through `tests/cosmologies.cosmologies_of(model, params)`, which is
+`model.from_dict` over one or a list.
 
 ## Development
 
@@ -97,22 +111,22 @@ imports `sources`, `lensing` `transfer`, `spectra` both, `main` all;
      discrepancy" with CLASS (the gauge-invariant photon shear matches CLASS
      to 1e-4 at z=1100; P(k) to 1e-4)
    - The sources are the `LineOfSightSources` component appended to the
-     perturbation model (`source_model(layout, thermal_history)`): `phi` from
+     perturbation model (`source_model(model)`): `phi` from
      the sums `dgrho`, `dgq`, `dgpi`, the three CAMB-form sources from
      `polter`, `sigma`, `vb`, `g`. `solve_eb` compiles them into its keep hook,
      for the batch and for the differentiable path alike
      (`cl_power_spectrum_jax` passes the densities and thermal inputs as
      `inputs=`, and the tangent is formed in the kernel, with no history
-     saved), so there is one copy of the algebra and every species a layout
-     enables enters it. Gated against CLASS for flat
+     saved), so there is one copy of the algebra and every species a model
+     includes enters it. Gated against CLASS for flat
      LCDM with massless neutrinos (0.5 percent TT) and with one 0.3 eV
      neutrino (`test_power_spectra_match_class_with_massive_neutrinos`: TT
      within 1 percent, EE/TE within 2 percent; CLASS gets `T_ncdm =
      (4/11)^(1/3)`, our exact neutrino temperature, and `N_ur` = the massless
      `Neff`). `cl_power_spectrum_jax` builds the model without the thermal
-     history, so a massive-neutrino layout fails there with a `NameError` on
+     history, so a massive-neutrino model fails there with a `NameError` on
      `rhonu`
-   - The CMB solves pass `polarization_error_weights(cosmology)` -- weights by
+   - The CMB solves pass `polarization_error_weights(model)` -- weights by
      state name -- to `solve_eb`: the
      photon quadrupole, `E_2` and the massive-neutrino monopole, dipole and
      quadrupole of every momentum bin weighted by `clip(1/k, 1, 1e4)` in

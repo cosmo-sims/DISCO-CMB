@@ -50,6 +50,7 @@ from cosmologies import (
     _successive_batches,
     _wall_time,
     _warmup_cosmologies,
+    cosmologies_of,
 )
 
 # Multipoles spanning the Sachs-Wolfe plateau, the acoustic peaks and the onset
@@ -212,8 +213,10 @@ def _assert_matches_class(dl_ours, dl_class, ells, who=lambda i: f"cosmology {i}
     gate(np.where(correlated, diff / np.abs(te_c), 0.0), POL_GATE, "TE D_ell")
 
 
-def _spectrum_kwargs(cosmologies):
-    """The grids of every spectrum here, shaped by the first cosmology.
+def _spectrum_kwargs(batch):
+    """The grids of every spectrum here, shaped by the batch's first cosmology.
+
+    ``batch`` is a list of DISCO-EB cosmologies of one model.
 
     Built once and passed as ``grids``, as an inference loop would: the
     projection operator is then shared by every batch, and the save grid ends a
@@ -222,17 +225,15 @@ def _spectrum_kwargs(cosmologies):
 
     from discocmb.grids import cmb_grids, cmb_k_grid
 
-    k_values = cmb_k_grid(
-        cosmologies[0], n=CMB_N_K, mode="ode", k_min=1.0e-5, k_max=0.5
-    )
+    k_values = cmb_k_grid(batch[0], n=CMB_N_K, mode="ode", k_min=1.0e-5, k_max=0.5)
     return {
         "grids": cmb_grids(
-            cosmologies[0],
+            batch[0],
             k_values=k_values,
             ells=TT_ELLS,
             n_save=CMB_N_SAVE,
             n_k_fine=1500,
-        )
+        ),
     }
 
 
@@ -303,11 +304,12 @@ def test_power_spectra_match_class(n_cosmologies, benchmark):
     """Batched unlensed scalar TT, TE and EE ``D_ell`` vs CLASS, timed fresh over the batch size."""
 
     import jax
+    from discoeb import LCDM
 
     from discocmb.main import compute_cl_power_spectrum_batch
 
     cosmologies = _perturbed_cosmologies(n_cosmologies)
-    kwargs = _spectrum_kwargs(cosmologies)
+    kwargs = _spectrum_kwargs(cosmologies_of(LCDM, cosmologies))
     # The warm-up round compiles on other cosmologies; the timed round is
     # fresh. With the benchmark disabled, pedantic runs the target once and
     # skips the warm-up, so the rounds are then the checked batch alone.
@@ -319,7 +321,9 @@ def test_power_spectra_match_class(n_cosmologies, benchmark):
 
     def spectrum():
         ran.append(next(rounds))
-        return jax.block_until_ready(compute_cl_power_spectrum_batch(ran[-1], **kwargs))
+        return jax.block_until_ready(
+            compute_cl_power_spectrum_batch(cosmologies_of(LCDM, ran[-1]), **kwargs)
+        )
 
     _, _, dl_ours = benchmark.pedantic(
         spectrum, rounds=1, warmup_rounds=1, iterations=1
@@ -337,7 +341,7 @@ MASSIVE_NEUTRINO_COSMOLOGY = {
     "Nmnu": 1.0,
     "mnu": 0.3,
 }
-"""The reference cosmology with one 0.3 eV neutrino: the massive-neutrino layout (nvar 98).
+"""The reference cosmology with one 0.3 eV neutrino: DISCO-EB's LCDM_MNU (nvar 98).
 
 Heavy enough (non-relativistic at z ~ 570) to move the unlensed TT by several
 percent, so that matching CLASS within the gate is a check on the neutrino
@@ -360,12 +364,16 @@ def test_power_spectra_match_class_with_massive_neutrinos():
     """
 
     import jax
+    from discoeb import LCDM_MNU
 
     from discocmb.main import compute_cl_power_spectrum_batch
 
     cosmologies = [MASSIVE_NEUTRINO_COSMOLOGY]
     _, _, dl_ours = jax.block_until_ready(
-        compute_cl_power_spectrum_batch(cosmologies, **_spectrum_kwargs(cosmologies))
+        compute_cl_power_spectrum_batch(
+            cosmologies_of(LCDM_MNU, cosmologies),
+            **_spectrum_kwargs(cosmologies_of(LCDM_MNU, cosmologies)),
+        )
     )
     dl_class = [_class_unlensed(c, TT_ELLS) for c in cosmologies]
     tt, tt_c = np.asarray(dl_ours.tt), dl_class[0]["tt"][None]
@@ -392,9 +400,9 @@ def _kernel_builds() -> int:
     """How many Rodas5P kernels modax has built so far in this process, hierarchy kernels included."""
 
     from modax._hierarchy import make_hierarchy_kernel
-    from modax.rodas5P import _make_kernel
+    from modax._rodas5P import make_kernel
 
-    return _make_kernel.cache_info().misses + make_hierarchy_kernel.cache_info().misses
+    return make_kernel.cache_info().misses + make_hierarchy_kernel.cache_info().misses
 
 
 @pytest.mark.skipif(not _cuda_available(), reason="numba-CUDA requires a CUDA GPU")
@@ -432,18 +440,22 @@ def test_power_spectra_successive_batches(benchmark):
     warm, reference, *batches = _successive_batches(
         2 + SUCCESSIVE_BATCHES, SUCCESSIVE_BATCH_SIZE
     )
-    kwargs = _spectrum_kwargs(warm)
+    from discoeb import LCDM
+
+    kwargs = _spectrum_kwargs(cosmologies_of(LCDM, warm))
 
     def alone(cosmologies):
         return jax.block_until_ready(
-            compute_cl_power_spectrum_batch(cosmologies, **kwargs)
+            compute_cl_power_spectrum_batch(cosmologies_of(LCDM, cosmologies), **kwargs)
         )
 
     def successive():
         # Every batch is dispatched before any is waited for.
         return jax.block_until_ready(
             [
-                compute_cl_power_spectrum_batch(cosmologies, **kwargs)
+                compute_cl_power_spectrum_batch(
+                    cosmologies_of(LCDM, cosmologies), **kwargs
+                )
                 for cosmologies in batches
             ]
         )
@@ -525,19 +537,21 @@ def test_power_spectra_derivatives(benchmark):
 
     import jax
     import jax.numpy as jnp
-    from discoeb import as_cosmology, density_coefficients
+    from discoeb import LCDM, density_coefficients
 
     from discocmb.main import cl_power_spectrum_jax
 
     cosmology = _perturbed_cosmologies(1)[0]
-    kwargs = _spectrum_kwargs([cosmology])
+    kwargs = _spectrum_kwargs(cosmologies_of(LCDM, [cosmology]))
     densities = jnp.asarray(
-        np.asarray(density_coefficients(as_cosmology(cosmology)), dtype=np.float64)
+        np.asarray(density_coefficients(LCDM.from_dict(cosmology)), dtype=np.float64)
     )
     assert densities.shape == (len(DENSITY_NAMES),)
 
     def spectrum(d, **tolerances):
-        _, _, dl = cl_power_spectrum_jax(cosmology, d, **tolerances, **kwargs)
+        _, _, dl = cl_power_spectrum_jax(
+            cosmologies_of(LCDM, cosmology), d, **tolerances, **kwargs
+        )
         return jnp.stack(dl)  # (3, n_ell): TT, TE, EE
 
     value_and_grad = jax.value_and_grad(lambda d: jnp.sum(spectrum(d)))
@@ -586,7 +600,7 @@ def test_power_spectra_derivatives(benchmark):
 # ---------------------------------------------------------------------------
 
 
-def _reference_sources(layout, y, k, a, densities):
+def _reference_sources(index, y, k, a, densities):
     """The CAMB-form sources of flat LambdaCDM with massless neutrinos, written out."""
 
     import jax.numpy as jnp
@@ -594,22 +608,22 @@ def _reference_sources(layout, y, k, a, densities):
     grhog, grhor, grhoc, grhob, grhov = densities
     k = k[:, None]
     a = a[None, :]
-    etak = y[..., layout.ix_etak]
+    etak = y[..., index["etak"]]
     clxc, clxb, vb = (
-        y[..., layout.ix_clxc],
-        y[..., layout.ix_clxb],
-        y[..., layout.ix_vb],
+        y[..., index["clxc"]],
+        y[..., index["clxb"]],
+        y[..., index["vb"]],
     )
     clxg, qg, pig = (
-        y[..., layout.ix_g],
-        y[..., layout.ix_g + 1],
-        y[..., layout.ix_g + 2],
+        y[..., index["theta_0"]],
+        y[..., index["theta_1"]],
+        y[..., index["theta_2"]],
     )
-    e2 = y[..., layout.ix_pol]
+    e2 = y[..., index["e_0"]]
     clxr, qr, pir = (
-        y[..., layout.ix_r],
-        y[..., layout.ix_r + 1],
-        y[..., layout.ix_r + 2],
+        y[..., index["n_0"]],
+        y[..., index["n_1"]],
+        y[..., index["n_2"]],
     )
     a2 = a * a
     grhog_t, grhor_t, grhoc_t, grhob_t, grhov_t = (
@@ -641,25 +655,25 @@ def test_sources_come_from_the_component_model():
 
     import jax.numpy as jnp
     from cosmologies import REFERENCE_COSMOLOGY
-    from discoeb import PerturbationLayout, as_cosmology
+    from discoeb import LCDM, as_cosmology
 
     # White-box: the kernel's parameter rows, which the interface does not expose.
-    from discoeb.perturbations import PARAM_COLUMNS, make_params
+    from discoeb.solver._kernel import make_params, parameter_layout
 
     from discocmb.sources import source_model
 
-    layout = PerturbationLayout()
-    model = source_model(layout)
+    model = source_model(LCDM)
     rng = np.random.default_rng(3)
     n_k, n_tau = 4, 5
     y = rng.normal(size=(n_k, n_tau, model.nvar))
     k = np.geomspace(1e-3, 0.3, n_k)
     a = np.geomspace(1e-3, 1e-2, n_tau)
-    params = make_params(as_cosmology(REFERENCE_COSMOLOGY), k, 14000.0)
-    row = {name: float(params[0, column]) for name, column in PARAM_COLUMNS.items()}
+    params = make_params(as_cosmology(REFERENCE_COSMOLOGY), k, 14000.0, model=LCDM.spec)
+    columns = parameter_layout(LCDM).columns
+    row = {name: float(params[0, column]) for name, column in columns.items()}
     densities = params[0, :5]
 
-    reference = _reference_sources(layout, y, k, a, densities)
+    reference = _reference_sources(model.index, y, k, a, densities)
     base = dict(row)
     base.update(model.state_values(jnp.asarray(y), xp=jnp))
     # a time with every mode outside k tau = 45, where the radiation is not
@@ -681,7 +695,7 @@ def test_sources_come_from_the_component_model():
     quantities = model.build_function(
         ("m0", "m1", "m2", "phi"),
         inputs=("y", "tau", "a"),
-        params=PARAM_COLUMNS,
+        params=columns,
         **host,
     )
     for i in range(n_k):

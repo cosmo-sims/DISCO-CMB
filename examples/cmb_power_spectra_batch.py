@@ -1,7 +1,7 @@
 """Time P(k) and the CMB TT, TE and EE spectra of 128 cosmologies.
 
 The matter power spectrum part is ``matter_power_spectrum_batch.py``:
-``solve_matter_power_spectrum_batch`` on 128 cosmologies at 128 wave
+``solve_eb`` and ``matter_power_spectrum`` on 128 cosmologies at 128 wave
 numbers. The CMB part is ``compute_cl_power_spectrum_batch``: one GPU launch
 integrates the perturbations of the same 128 cosmologies on 128 wave modes
 and records the line-of-sight sources at 1000 conformal times through a save
@@ -50,11 +50,17 @@ os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
 import time
 
 import jax
+import jax.numpy as jnp
 
 jax.config.update("jax_enable_x64", True)
 
 import numpy as np
-from discoeb.perturbations import solve_matter_power_spectrum_batch
+from discoeb import (
+    LCDM,
+    conformal_ages,
+    matter_power_spectrum,
+    solve_eb,
+)
 
 from discocmb.grids import cmb_grids, cmb_k_grid
 from discocmb.main import compute_cl_power_spectrum_batch
@@ -68,23 +74,16 @@ def cosmologies(n, offset):
         omega_c = 0.1201075 * (1.0 - 0.008 * phase)
         h = 0.6732117 * (1.0 + 0.004 * np.sin(np.pi * phase))
         out.append(
-            {
-                "Omegam": (omega_b + omega_c) / h**2,
-                "Omegab": omega_b / h**2,
-                "w_DE_0": -1.0,
-                "w_DE_a": 0.0,
-                "cs2_DE": 1.0,
-                "Omegak": 0.0,
-                "A_s": 2.100549e-9,
-                "n_s": 0.9660499,
-                "H0": 100.0 * h,
-                "Tcmb": 2.7255,
-                "YHe": 0.2454006,
-                "Neff": 3.046,
-                "Nmnu": 0.0,
-                "mnu": 0.0,
-                "k_p": 0.05,
-            }
+            LCDM(
+                Omegam=(omega_b + omega_c) / h**2,
+                Omegab=omega_b / h**2,
+                A_s=2.100549e-9,
+                n_s=0.9660499,
+                H0=100.0 * h,
+                Tcmb=2.7255,
+                YHe=0.2454006,
+                Neff=3.046,
+            )
         )
     return out
 
@@ -99,14 +98,37 @@ def timed(f, *args, **kwargs):
     return out, time.perf_counter() - t0
 
 
-# Matter power spectrum.
-_, pk_compile = timed(solve_matter_power_spectrum_batch, k, first)
-pk, pk_run = timed(solve_matter_power_spectrum_batch, k, fresh)
+# Matter power spectrum: one solve_eb launch, then P(k) from what it kept.
+def matter_power(k, batch):
+    tau0 = conformal_ages(batch)
+    keep = ("clxc", "clxb", "z", "vb")
+    values = solve_eb(  # (cosmology, name, k, tau)
+        batch,
+        k,
+        tau0.max().reshape(1),
+        keep=keep,
+        thermo_weight=0.1,  # P(k) needs no tight recombination history
+    )
+    today = dict(zip(keep, jnp.unstack(values[..., -1], axis=1)))
+    params = {
+        key: jnp.asarray([getattr(c, key) for c in batch])
+        for key in ("Omegam", "Omegab", "A_s", "n_s", "k_p")
+    }
+    batched = jax.vmap(matter_power_spectrum, in_axes=(None,))
+    return batched(k, **today, tau0=tau0, **params)
+
+
+_, pk_compile = timed(matter_power, k, first)
+pk, pk_run = timed(matter_power, k, fresh)
 
 # CMB: grids and projection operator from the fiducial, then the spectra.
 fiducial = cosmologies(3, offset=0.0)[1]  # the centre of the spread
 t0 = time.perf_counter()
-grids = cmb_grids(fiducial, k_values=cmb_k_grid(fiducial, n=128), n_save=1000)
+grids = cmb_grids(
+    fiducial,
+    k_values=cmb_k_grid(fiducial, n=128),
+    n_save=1000,
+)
 grid_time = time.perf_counter() - t0
 _, cmb_compile = timed(compute_cl_power_spectrum_batch, first, grids=grids)
 (ells, _, dl), cmb_run = timed(compute_cl_power_spectrum_batch, fresh, grids=grids)

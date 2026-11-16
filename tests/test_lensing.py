@@ -23,7 +23,7 @@ Three checks of :mod:`discocmb.lensing`:
 
 import numpy as np
 import pytest
-from cosmologies import _perturbed_cosmologies
+from cosmologies import _perturbed_cosmologies, cosmologies_of
 
 LMAX_CLASS = 3500
 LMAX = 3400
@@ -139,6 +139,7 @@ def test_lensing_potential_matches_class():
     """C_l^{psi psi} from the batched solve (exact projection and Limber) against CLASS."""
 
     import jax
+    from discoeb import LCDM
 
     from discocmb.grids import cmb_grids, cmb_k_grid
     from discocmb.main import compute_cl_power_spectrum_batch
@@ -146,9 +147,10 @@ def test_lensing_potential_matches_class():
     jax.config.update("jax_enable_x64", True)
     cosmologies = _perturbed_cosmologies(4)
     ells_pp = np.unique(np.round(np.geomspace(2, 2500, 40)).astype(np.int64))
-    k_values = cmb_k_grid(cosmologies[0], n=128, mode="ode", k_min=1.0e-5, k_max=0.5)
+    batch = cosmologies_of(LCDM, cosmologies)
+    k_values = cmb_k_grid(batch[0], n=128, mode="ode", k_min=1.0e-5, k_max=0.5)
     grids = cmb_grids(
-        cosmologies[0],
+        batch[0],
         k_values=k_values,
         ells=np.asarray([30, 300, 1000]),
         n_save=1200,
@@ -159,7 +161,7 @@ def test_lensing_potential_matches_class():
         k_values=np.sort(np.concatenate([k_values, np.geomspace(0.55, 1.2, 16)]))
     )
     _, _, _, cl_pp = compute_cl_power_spectrum_batch(
-        cosmologies, grids=grids, lensing_potential_ells=ells_pp
+        batch, grids=grids, lensing_potential_ells=ells_pp
     )
     cl_pp = np.asarray(jax.block_until_ready(cl_pp))
     for i, cosmology in enumerate(cosmologies):
@@ -178,6 +180,7 @@ def test_lensed_spectra_end_to_end_match_class():
     """Unlensed TT, TE, EE and C_l^{psi psi} from one solve, lensed, against CLASS's lensed spectra."""
 
     import jax
+    from discoeb import LCDM
     from test_cmb import DL_GATE, POL_GATE
 
     from discocmb.grids import cmb_grids, cmb_k_grid
@@ -199,15 +202,21 @@ def test_lensed_spectra_end_to_end_match_class():
         )
     )
     ells_pp = np.unique(np.round(np.geomspace(2, E2E_LMAX, 40)).astype(np.int64))
-    k_values = cmb_k_grid(cosmology, n=128, mode="ode", k_min=1.0e-5, k_max=0.5)
+    k_values = cmb_k_grid(
+        cosmologies_of(LCDM, cosmology), n=128, mode="ode", k_min=1.0e-5, k_max=0.5
+    )
     grids = cmb_grids(
-        cosmology, k_values=k_values, ells=ells, n_save=1000, n_k_fine=1500
+        cosmologies_of(LCDM, cosmology),
+        k_values=k_values,
+        ells=ells,
+        n_save=1000,
+        n_k_fine=1500,
     )
     grids = grids._replace(
         k_values=np.sort(np.concatenate([k_values, np.geomspace(0.55, 1.2, 16)]))
     )
     _, cl, _, cl_pp = compute_cl_power_spectrum_batch(
-        [cosmology], grids=grids, lensing_potential_ells=ells_pp
+        cosmologies_of(LCDM, [cosmology]), grids=grids, lensing_potential_ells=ells_pp
     )
 
     norm = (cosmology["Tcmb"] * 1.0e6) ** 2

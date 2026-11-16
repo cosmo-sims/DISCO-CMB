@@ -59,29 +59,23 @@ pip install "disco-cmb[cuda13]"   # or [cuda12], which Python 3.10 needs
 
 <!-- start:quickstart -->
 
-This example computes the unlensed spectra of three cosmologies that differ in their spectral index. The grids come from a fiducial cosmology once, and every later batch reuses them:
+This example computes the unlensed spectra of three flat LCDM cosmologies that differ in their spectral index. A cosmology is an instance of a DISCO-EB model, and a batch a list of one model's. The grids come from a fiducial cosmology once, and every later batch reuses them:
 
 ```python
+from discoeb import LCDM
 from discocmb import cmb_grids, compute_cl_power_spectrum_batch
 
-planck = {
-    "Omegam": 0.3144,
-    "Omegab": 0.04939,
-    "H0": 67.32,
-    "Omegak": 0.0,
-    "A_s": 2.1e-9,
-    "n_s": 0.966,
-    "k_p": 0.05,
-    "Tcmb": 2.7255,
-    "YHe": 0.2454,
-    "Neff": 3.046,
-    "Nmnu": 0.0,
-    "mnu": 0.0,
-    "w_DE_0": -1.0,
-    "w_DE_a": 0.0,
-    "cs2_DE": 1.0,
-}
-batch = [planck | {"n_s": n_s} for n_s in (0.95, 0.966, 0.98)]
+planck = LCDM(
+    Omegam=0.3144,
+    Omegab=0.04939,
+    H0=67.32,
+    A_s=2.1e-9,
+    n_s=0.966,
+    Tcmb=2.7255,
+    YHe=0.2454,
+    Neff=3.046,
+)
+batch = [planck.replace(n_s=n_s) for n_s in (0.95, 0.966, 0.98)]
 
 grids = cmb_grids(planck)
 ells, cl, dl = compute_cl_power_spectrum_batch(batch, grids=grids)

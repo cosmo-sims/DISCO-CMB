@@ -57,7 +57,7 @@ class LineOfSightSources(Component):
     It provides the Weyl potential ``phi = -(dgrho + 3 aH dgq / k + dgpi) /
     (2 k^2)`` and the unweighted parts of the three sources, without the ISW
     term: ``monopole + 5/8 Pi``, ``sigma + v_b`` and ``15/8 Pi``, with ``Pi``
-    the scattering source ``polter``. Every species the layout enables
+    the scattering source ``polter``. Every species the model includes
     contributes through the sums ``dgrho``, ``dgq`` and ``dgpi``. The batch
     solve and :func:`~discocmb.main.cl_power_spectrum_jax` share these
     equations.
@@ -80,10 +80,10 @@ class LineOfSightSources(Component):
         return 1.875 * polter
 
 
-def source_model(layout):
-    """Return the joint model of ``layout`` with :class:`LineOfSightSources` added."""
+def source_model(model):
+    """Return the joint model of the DISCO-EB ``model`` with :class:`LineOfSightSources` added."""
 
-    return eb.joint_model(layout, extra=(LineOfSightSources,))
+    return eb.joint_model(model, extra=(LineOfSightSources,))
 
 
 POLARIZATION_WEIGHT_K = 1.0
@@ -94,7 +94,7 @@ POLARIZATION_WEIGHT_MAX = 1.0e4
 """Upper limit of that weight."""
 
 
-def polarization_error_weights(cosmology) -> dict:
+def polarization_error_weights(model) -> dict:
     """Return ``{state name: weight of k}``, error weights that resolve the small low-``k`` sources.
 
     The E-mode source is ``g polter`` with ``polter = pig/10 + 3/5 E_2``. Well
@@ -115,7 +115,7 @@ def polarization_error_weights(cosmology) -> dict:
     at low ``k`` and feed the shear that drives the photon quadrupole. Without
     the weight a 0.3 eV neutrino leaves EE at ``l = 2`` 2 percent low.
 
-    The keys are the cosmology's state names (:func:`discoeb.state_names`),
+    The keys are the model's state names (:func:`discoeb.state_names`),
     the form :func:`discoeb.solve_eb` takes as ``error_weights``.
     """
 
@@ -124,7 +124,7 @@ def polarization_error_weights(cosmology) -> dict:
             POLARIZATION_WEIGHT_K / np.asarray(k), 1.0, POLARIZATION_WEIGHT_MAX
         )
 
-    names = eb.state_names(cosmology)
+    names = eb.state_names(model)
     weighted = ["theta_2", "e_0"] + [
         n for n in names if n.startswith("psi_") and int(n.rsplit("_", 1)[1]) < 3
     ]
@@ -270,21 +270,63 @@ so the analytic derivative amplifies the solver's state error. Differencing
 saved potentials cancels that error, which :func:`assemble_sources` does."""
 
 
+def as_cosmologies(cosmologies, what: str = "cosmologies") -> list[eb.Model]:
+    """Return one DISCO-EB cosmology or a sequence of one model's as a list, else raise ``TypeError``."""
+
+    items = [cosmologies] if isinstance(cosmologies, eb.Model) else cosmologies
+    if not isinstance(items, (list, tuple)) or not items:
+        items = None
+    if items is None or not all(isinstance(c, eb.Model) for c in items):
+        raise TypeError(
+            f"{what} must be a DISCO-EB cosmology, such as discoeb.LCDM(H0=..., ...), "
+            f"or a non-empty list of them, not {type(cosmologies).__name__}"
+        )
+    if len({type(c) for c in items}) > 1:
+        raise TypeError(f"{what} must share one model")
+    return list(items)
+
+
+def fiducial(cosmology) -> tuple:
+    """Return ``(hashable parameters, model)`` of one cosmology, ``discoeb.LCDM(H0=..., ...)``.
+
+    The parameters are :func:`discoeb.as_cosmology`'s form, which the grid
+    caches key on, and the model is the cosmology's class.
+    """
+
+    items = as_cosmologies(cosmology, "the fiducial cosmology")
+    if len(items) != 1:
+        raise ValueError(
+            f"the fiducial cosmology must be one cosmology, got {len(items)}; "
+            "pass cosmologies[0]"
+        )
+    return eb.as_cosmology(items[0]), type(items[0])
+
+
+def cosmology_of(parameters, model) -> eb.Model:
+    """Return the cosmology of :func:`fiducial`'s ``(parameters, model)``."""
+
+    return model.from_dict(
+        {**parameters.to_background_params(), "k_p": parameters.k_pivot}
+    )
+
+
 def solve_sources(cosmologies, k_values, tau_save, *, inputs=None, **solve_kwargs):
     """Solve a batch and return its source channels, ``values`` of ``(n_cosmo, 6, n_k, n_tau)``.
 
-    Runs one :func:`discoeb.solve_eb` launch that keeps :data:`SOURCE_KEEP`.
+    ``cosmologies`` is one DISCO-EB cosmology or a list of one model's,
+    ``[discoeb.LCDM(H0=..., ...), ...]``. Runs one :func:`discoeb.solve_eb` launch
+    that keeps :data:`SOURCE_KEEP`.
     ``tau_save`` starts at ``TAU_START``. The launch uses
     :func:`polarization_error_weights` unless ``solve_kwargs`` has
     ``error_weights``. Pass DISCO-EB's directed ``inputs`` to differentiate
     with respect to them (:func:`~discocmb.main.cl_power_spectrum_jax`).
     """
 
-    cosmologies = tuple(cosmologies)
+    batch = as_cosmologies(cosmologies)
     if solve_kwargs.get("error_weights") is None:
-        solve_kwargs["error_weights"] = polarization_error_weights(cosmologies[0])
+        solve_kwargs["error_weights"] = polarization_error_weights(type(batch[0]))
     return eb.solve_eb(
-        cosmologies,
+        batch,
         k_values,
         tau_save,
         keep=SOURCE_KEEP,

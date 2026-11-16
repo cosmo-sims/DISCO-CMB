@@ -19,7 +19,7 @@ import numpy as np
 from discoeb import TAU_START
 from scipy import integrate
 
-from .sources import solve_sources, visibility_on_grid
+from .sources import cosmology_of, fiducial, solve_sources, visibility_on_grid
 
 SUMMARY_GRID = 2048
 """Points of the uniform ``log tau`` grid that the grid summary samples the opacity on."""
@@ -62,7 +62,9 @@ SUMMARY_K = 1.0e-3
 
 
 @functools.lru_cache(maxsize=64)
-def _kernel_thermal_history(cosmology, n_grid: int = SUMMARY_GRID, n_save: int = 1000):
+def _kernel_thermal_history(
+    cosmology, model, n_grid: int = SUMMARY_GRID, n_save: int = 1000
+):
     """Return ``(tau_grid, a, opacity, tau0)`` on ``n_grid`` uniform ``log tau`` points.
 
     One trajectory of :func:`~discocmb.sources.solve_sources` records the
@@ -72,7 +74,7 @@ def _kernel_thermal_history(cosmology, n_grid: int = SUMMARY_GRID, n_save: int =
     at ``TAU_START``, so the loop reads ``n_save - 1`` points per launch.
     """
 
-    a_bg, tau_bg = eb.background_history(cosmology)
+    a_bg, tau_bg = eb.background_history(cosmology_of(cosmology, model))
     tau0 = float(tau_bg[-1])
     tau_grid = np.exp(np.linspace(np.log(TAU_START), np.log(tau0), n_grid))
     opacity = np.empty(n_grid)
@@ -83,18 +85,20 @@ def _kernel_thermal_history(cosmology, n_grid: int = SUMMARY_GRID, n_save: int =
         times[1 : 1 + len(chunk)] = chunk
         # nudge the repeated times past the chunk so they strictly increase
         times[1 + len(chunk) :] += np.arange(1, n_save - len(chunk)) * 1.0e-6
-        solution = solve_sources((cosmology,), np.asarray([SUMMARY_K]), times)
-        channels = np.asarray(solution.values[0, :, 0, :])  # (6, n_save)
+        values = solve_sources(
+            cosmology_of(cosmology, model), np.asarray([SUMMARY_K]), times
+        )
+        channels = np.asarray(values[0, :, 0, :])  # (6, n_save)
         opacity[c0 : c0 + len(chunk)] = channels[4, 1 : 1 + len(chunk)]
     return tau_grid, np.interp(tau_grid, tau_bg, a_bg), opacity, tau0
 
 
-def _cmb_grid_summary(cosmology) -> dict[str, float]:
-    return _grid_summary(eb.as_cosmology(cosmology))
+def _cmb_grid_summary(cosmology, model) -> dict[str, float]:
+    return _grid_summary(eb.as_cosmology(cosmology), model)
 
 
 @functools.lru_cache(maxsize=4096)
-def _grid_summary(cosmology) -> dict[str, float]:
+def _grid_summary(cosmology, model) -> dict[str, float]:
     """Return the scales that shape the ``k`` and ``tau`` grids.
 
     ``tau_star`` is the visibility peak and ``delta_tau_rec`` its Gaussian
@@ -103,8 +107,8 @@ def _grid_summary(cosmology) -> dict[str, float]:
     envelope.
     """
 
-    dens = eb.density_coefficients(cosmology)
-    tau_grid, a_vals, opacity, tau0 = _kernel_thermal_history(cosmology)
+    dens = eb.density_coefficients(cosmology_of(cosmology, model))
+    tau_grid, a_vals, opacity, tau0 = _kernel_thermal_history(cosmology, model)
 
     _, vis, _ = visibility_on_grid(tau_grid, opacity, tau_grid, float(tau0))
     peak = int(np.argmax(vis))
@@ -191,10 +195,12 @@ def cmb_k_grid(
     ``r_s``, envelope from ``k_D``). The perturbation solve runs on it.
     ``mode="cl"`` also weights each ``k`` by how many multipoles project onto
     it, ``k ~ l / chi_star``. The ``C_l`` quadrature uses this finer grid.
+    ``cosmology`` is one DISCO-EB cosmology, ``discoeb.LCDM(H0=..., ...)``,
+    whose thermal history shapes the grid.
     """
 
-    cosmology = eb.as_cosmology(cosmology)
-    summary = _cmb_grid_summary(cosmology)
+    cosmology, model = fiducial(cosmology)
+    summary = _cmb_grid_summary(cosmology, model)
     x = np.linspace(np.log(k_min), np.log(k_max), n_eval)
     k = np.exp(x)
     primordial = k ** (cosmology.n_s + 2.0)
@@ -223,7 +229,12 @@ def cmb_k_grid(
 
 
 def cmb_tau_grid(
-    cosmology, k_values, n: int, *, tau_end: float | None = None, n_eval: int = 10000
+    cosmology,
+    k_values,
+    n: int,
+    *,
+    tau_end: float | None = None,
+    n_eval: int = 10000,
 ) -> np.ndarray:
     """Return a nonuniform conformal-time grid for saving the sources.
 
@@ -233,12 +244,12 @@ def cmb_tau_grid(
     starts at ``TAU_START`` and ends at ``tau_end``, as the solver requires.
 
     ``tau_end`` defaults to this cosmology's ``tau0``. A batch passes its
-    largest ``tau0`` so no trajectory stops early. ``cosmology`` still sets the
-    weights.
+    largest ``tau0`` so no trajectory stops early. ``cosmology``, one DISCO-EB
+    cosmology (``discoeb.LCDM(H0=..., ...)``), still sets the weights.
     """
 
     k_arr = np.asarray(k_values, dtype=np.float64)
-    s = _cmb_grid_summary(cosmology)
+    s = _cmb_grid_summary(*fiducial(cosmology))
     tau0 = s["tau0"] if tau_end is None else float(tau_end)
 
     tau = np.linspace(TAU_START, tau0, n_eval, dtype=np.float64)
@@ -296,6 +307,9 @@ def cmb_grids(
 ) -> CMBGrids:
     """Return :class:`CMBGrids` shaped by ``cosmology``, to reuse across batches.
 
+    ``cosmology`` is one fiducial DISCO-EB cosmology,
+    ``discoeb.LCDM(H0=..., ...)`` or ``cosmologies[0]``.
+
     Nearby cosmologies share where their sources vary, so one fiducial's grids
     serve them all. Fixed grids let
     :func:`~discocmb.transfer.projection_operator` build the Bessel table and
@@ -309,19 +323,22 @@ def cmb_grids(
     allow.
     """
 
-    cosmology = eb.as_cosmology(cosmology)
+    one = cosmology
+    cosmology, model = fiducial(one)
     if k_values is None:
-        k_values = cmb_k_grid(cosmology, n=128, mode="ode")
+        k_values = cmb_k_grid(one, n=128, mode="ode")
     if ells is None:
         ells = DEFAULT_CMB_ELLS
     k_values = np.asarray(k_values, dtype=np.float64)
     ells = np.asarray(ells, dtype=np.int64)
     if tau_end is None:
-        tau_end = _cmb_grid_summary(cosmology)["tau0"] * (1.0 + float(tau_end_margin))
-    tau_save = cmb_tau_grid(cosmology, k_values, n_save, tau_end=float(tau_end))
+        tau_end = _cmb_grid_summary(cosmology, model)["tau0"] * (
+            1.0 + float(tau_end_margin)
+        )
+    tau_save = cmb_tau_grid(one, k_values, n_save, tau_end=float(tau_end))
     if k_fine_values is None:
         k_fine = cmb_k_grid(
-            cosmology,
+            one,
             n=n_k_fine,
             mode="cl",
             k_min=float(k_values[0]),
