@@ -6,7 +6,7 @@ batched line-of-sight projection and the ``C_l`` quadrature -- are run for the
 same cosmologies as ``test_matter_power_spectrum_matches_class`` (one, and a
 batch of 128 nearby flat LCDM models) and each is checked against its own
 CLASS reference, run with CLASS's own recfast and no reionization (the
-cosmologies here have ``tau_reio = 0``; ``tests/test_reionization.py`` checks
+cosmologies here have ``z_re = 0``; ``tests/test_reionization.py`` checks
 the spectra with reionization). TT is gated at :data:`DL_GATE`, EE and TE at
 :data:`POL_GATE`; TE crosses zero, so its error is measured against ``sqrt(TT
 EE)`` everywhere and relative to TE itself where the two are well correlated.

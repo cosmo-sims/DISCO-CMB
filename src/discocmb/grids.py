@@ -144,7 +144,7 @@ def _grid_summary(cosmology, model) -> dict[str, float]:
     )
     k_D = float(1.0 / np.sqrt(np.trapezoid(integrand_d, a_silk)))
 
-    # Find the reionization bump in the visibility when tau_reio > 0. Without
+    # Find the reionization bump in the visibility when z_re > 0. Without
     # one, fall back to a broad late-time bump for the save grid's weight.
     post_rec = a_vals > 1.0 / (1.0 + Z_REION_SEARCH_MAX)
     if np.any(post_rec) and np.max(np.where(post_rec, vis, 0.0)) > 1.0e-3 * vis[peak]:

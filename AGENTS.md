@@ -165,7 +165,7 @@ imports `sources`, `lensing` `transfer`, `spectra` both, `main` all;
      (k, chi) grid. 0.25 ms per cosmology in float32 (default; 2.6e-4 in D_l),
      2.3 ms in float64 (`projection_dtype`). Warm: ~0.29 s at N=1, ~0.7 s at
      N=128 (RTX 4070 SUPER); within 0.25 percent of CLASS at `reio_none` (and
-     `reio_camb` with `tau_reio`) for
+     `reio_camb` at `z_reio`) for
      l = 2..1200, gate 0.5 percent
    - The Bessel table is stored `(n_k_fine, n_ell, 3, n_chi)`, the operand
      layout of the contraction; the old `(n_ell, 3, n_k_fine, n_chi)` made XLA

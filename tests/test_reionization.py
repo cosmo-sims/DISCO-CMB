@@ -1,7 +1,7 @@
 """The CMB spectra with reionization against CLASS.
 
 The unlensed TT, TE and EE spectra of a batch of cosmologies with different
-optical depths match CLASS's ``reio_camb`` to the gates of
+reionization redshifts match CLASS's ``reio_camb`` to the gates of
 ``tests/test_cmb.py``, from the reionization bumps at low ``l`` (the EE bump
 is the signature of reionization) to the ``exp(-2 tau_reio)`` suppression of
 the acoustic peaks. DISCO-EB's ``tests/test_reionization.py`` checks the
@@ -19,9 +19,12 @@ TT_ELLS = np.asarray(
     dtype=np.int64,
 )
 
+# CLASS's z_reio of these cosmologies at tau_reio = 0.04, 0.05, 0.06, 0.07.
+Z_RE = (6.179, 7.240, 8.226, 9.144)
+
 
 def _class(param, extra):
-    """A computed CLASS instance for ``param`` with CAMB-style reionization at its ``tau_reio``."""
+    """A computed CLASS instance for ``param`` with CAMB-style reionization at its ``z_re``."""
 
     Class = pytest.importorskip("classy").Class
     h = param["H0"] / 100.0
@@ -41,7 +44,7 @@ def _class(param, extra):
             "Omega_k": 0.0,
             "recombination": "recfast",
             "reio_parametrization": "reio_camb",
-            "tau_reio": param["tau_reio"],
+            "z_reio": param["z_re"],
             **extra,
         }
     )
@@ -51,7 +54,7 @@ def _class(param, extra):
 
 @pytest.mark.skipif(not _cuda_available(), reason="numba-CUDA requires a CUDA GPU")
 def test_power_spectra_with_reionization_match_class():
-    """Unlensed TT, TE and EE D_l of a batch with tau_reio from 0.04 to 0.07 against CLASS reio_camb."""
+    """Unlensed TT, TE and EE D_l of a batch with z_re from 6.2 to 9.1 (tau_reio 0.04 to 0.07) against CLASS reio_camb."""
 
     import jax
     from discoeb import LCDM
@@ -60,10 +63,7 @@ def test_power_spectra_with_reionization_match_class():
     from discocmb.main import compute_cl_power_spectrum_batch
 
     jax.config.update("jax_enable_x64", True)
-    cosmologies = [
-        {**c, "tau_reio": t}
-        for c, t in zip(_perturbed_cosmologies(4), np.linspace(0.04, 0.07, 4))
-    ]
+    cosmologies = [{**c, "z_re": z} for c, z in zip(_perturbed_cosmologies(4), Z_RE)]
     batch = cosmologies_of(LCDM, cosmologies)
     k_values = cmb_k_grid(batch[0], n=128, mode="ode", k_min=1.0e-5, k_max=0.5)
     grids = cmb_grids(
@@ -96,5 +96,5 @@ def test_power_spectra_with_reionization_match_class():
         dl,
         dl_class,
         TT_ELLS,
-        who=lambda i: f"cosmology {i} (tau_reio {cosmologies[i]['tau_reio']:.3f})",
+        who=lambda i: f"cosmology {i} (z_re {cosmologies[i]['z_re']:.2f})",
     )
