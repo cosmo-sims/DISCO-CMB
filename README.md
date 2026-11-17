@@ -66,14 +66,14 @@ from discoeb import LCDM
 from discocmb import cmb_grids, compute_cl_power_spectrum_batch
 
 planck = LCDM.from_density_parameters(
-    Omegam=0.3144,
-    Omegab=0.04939,
-    H0=67.32,
+    Omega_m=0.3144,
+    Omega_b=0.04939,
+    H_0=67.32,
     A_s=2.1e-9,
     n_s=0.966,
-    Tcmb=2.7255,
-    YHe=0.2454,
-    Neff=3.046,
+    T_cmb=2.7255,
+    Y_He=0.2454,
+    N_eff=3.046,
 )
 batch = [planck.replace(n_s=n_s) for n_s in (0.95, 0.966, 0.98)]
 

@@ -94,7 +94,7 @@ def compute_transfer_batch(
     bands = k_band(ells_d, k_fine_d, chi_max, chi_star)
     # by key: the base Model type declares no parameters of its own
     T_cmb = jnp.stack(
-        [jnp.asarray(c.to_dict()["Tcmb"], dtype=jnp.float64) for c in batch]
+        [jnp.asarray(c.to_dict()["T_cmb"], dtype=jnp.float64) for c in batch]
     )
     k_pivot = float(batch[0].to_dict()["k_p"])
 
@@ -224,8 +224,8 @@ def cl_power_spectrum_jax(
     ``cosmology`` is one DISCO-EB cosmology, ``discoeb.LCDM(omega_b=..., ...)``.
 
     ``C_l`` and ``D_l`` are :class:`~discocmb.spectra.Spectra` of shape
-    ``(n_ell,)``. ``densities`` (``grhog, grhornomass, grhoc, grhob, grhov``)
-    and ``thermal`` (``YHe, Tcmb``) lead DISCO-EB's directed inputs
+    ``(n_ell,)``. ``densities`` (``omega_g, omega_ur, omega_c, omega_b, omega_de``)
+    and ``thermal`` (``Y_He, T_cmb``) lead DISCO-EB's directed inputs
     (:data:`discoeb.DIRECTED_NAMES`) and default to the cosmology's own.
     Pass them as JAX values to differentiate the spectra with respect to
     them.

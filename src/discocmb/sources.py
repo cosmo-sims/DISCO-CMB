@@ -6,7 +6,7 @@ perturbation state with the visibility ``g = kappa' exp(-kappa)``:
 
     * ``S``: the monopole (Sachs-Wolfe) and polarization correction times
       ``g``, plus the integrated Sachs-Wolfe term ``2 Phi' exp(-kappa)``.
-    * ``S_j1``: the Doppler term ``g (sigma + v_b)``.
+    * ``S_j1``: the Doppler term ``g (k alpha + theta_b / k)``.
     * ``S_j2``: the quadrupole and polarization term.
 
 They multiply ``j_l(x)``, ``j_l'(x)`` and ``j_l''(x)`` with ``x = k (tau_0 -
@@ -54,30 +54,44 @@ WEIGHTED_CHANNELS = 5
 class LineOfSightSources(Component):
     """CAMB-form temperature and polarization sources as a model component.
 
-    It provides the Weyl potential ``phi = -(dgrho + 3 aH dgq / k + dgpi) /
-    (2 k^2)`` and the unweighted parts of the three sources, without the ISW
-    term: ``monopole + 5/8 Pi``, ``sigma + v_b`` and ``15/8 Pi``, with ``Pi``
-    the scattering source ``polter``. Every species the model includes
-    contributes through the sums ``dgrho``, ``dgq`` and ``dgpi``. The batch
+    It provides the Weyl potential ``k^2 phi = -4 pi G a^2 (delta_rho + 3 aH
+    (rho + p) theta / k^2 + 3/2 (rho + p) sigma)`` and the unweighted parts
+    of the three sources, without the ISW term: ``monopole + 5/8 Pi``, ``k
+    alpha + theta_b / k`` and ``15/8 Pi``, with ``Pi`` the scattering
+    source. Every species the model includes contributes through the sums
+    ``delta_rho``, ``momentum`` and ``stress``. The batch
     solve and :func:`~discocmb.main.cl_power_spectrum_jax` share these
     equations.
     """
 
-    def phi(self, dgrho, dgrho_streaming, dgq, dgpi, adotoa, k, inv_k2):
+    def phi(
+        self, delta_rho, delta_rho_streaming, momentum, stress, four_pi_G_a2, aH, k
+    ):
         """Return the Weyl potential, including radiation under the streaming approximation."""
-        return -(dgrho + dgrho_streaming + 3.0 * dgq * adotoa / k + dgpi) * 0.5 * inv_k2
+        inv_k2 = 1.0 / (k * k)
+        return (
+            -four_pi_G_a2
+            * (
+                delta_rho
+                + delta_rho_streaming
+                + 3.0 * aH * momentum * inv_k2
+                + 1.5 * stress
+            )
+            * inv_k2
+        )
 
-    def monopole(self, etak, k, phi, clxg):
-        return -etak / k + 2.0 * phi + 0.25 * clxg
+    def monopole(self, eta, phi, delta_g):
+        return -eta + 2.0 * phi + 0.25 * delta_g
 
-    def m0(self, monopole, polter):
-        return monopole + 0.625 * polter
+    def m0(self, monopole, Pi):
+        return monopole + 0.625 * Pi
 
-    def m1(self, sigma, vb):
-        return sigma + vb
+    def m1(self, alpha, theta_b, k):
+        inv_k2 = 1.0 / (k * k)
+        return k * (alpha + theta_b * inv_k2)
 
-    def m2(self, polter):
-        return 1.875 * polter
+    def m2(self, Pi):
+        return 1.875 * Pi
 
 
 def source_model(model):
@@ -97,15 +111,15 @@ POLARIZATION_WEIGHT_MAX = 1.0e4
 def polarization_error_weights(model) -> dict:
     """Return ``{state name: weight of k}``, error weights that resolve the small low-``k`` sources.
 
-    The E-mode source is ``g polter`` with ``polter = pig/10 + 3/5 E_2``. Well
+    The E-mode source is ``g Pi`` with ``Pi = sigma_g / 5 + 3/5 E_2``. Well
     below the acoustic scale both moments stay near the solve's ``atol =
     1e-4`` through recombination, so step-size control ignores them and the
     low multipoles of EE and TE come out 10 to 40 percent low. TT does not
     suffer because its sources are of order one.
 
     The weight ``clip(POLARIZATION_WEIGHT_K / k, 1, POLARIZATION_WEIGHT_MAX)``
-    divides the tolerance of the photon quadrupole ``theta_2`` and ``E_2``
-    (``e_0``). It slows only the low-``k`` trajectories, which take the fewest
+    divides the tolerance of the photon quadrupole ``F_2`` and ``E_2``
+    (``E_0``). It slows only the low-``k`` trajectories, which take the fewest
     steps. A batch of 128 costs 10 percent more (0.64 s against 0.58 s on an
     RTX 4070 SUPER), and EE matches CLASS to 0.35 percent from ``l = 2``. A
     scalar tolerance of 1e-5 reaches the same accuracy at 1.8 times the cost.
@@ -125,7 +139,7 @@ def polarization_error_weights(model) -> dict:
         )
 
     names = eb.state_names(model)
-    weighted = ["theta_2", "e_0"] + [
+    weighted = ["F_2", "E_0"] + [
         n for n in names if n.startswith("psi_") and int(n.rsplit("_", 1)[1]) < 3
     ]
     return {n: weight for n in weighted}

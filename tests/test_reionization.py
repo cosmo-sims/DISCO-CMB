@@ -27,19 +27,19 @@ def _class(param, extra):
     """A computed CLASS instance for ``param`` with CAMB-style reionization at its ``z_re``."""
 
     Class = pytest.importorskip("classy").Class
-    h = param["H0"] / 100.0
+    h = param["H_0"] / 100.0
     c = Class()
     c.set(
         {
             "h": h,
-            "omega_b": param["Omegab"] * h**2,
-            "omega_cdm": (param["Omegam"] - param["Omegab"]) * h**2,
+            "omega_b": param["Omega_b"] * h**2,
+            "omega_cdm": (param["Omega_m"] - param["Omega_b"]) * h**2,
             "A_s": param["A_s"],
             "n_s": param["n_s"],
             "k_pivot": param["k_p"],
-            "YHe": param["YHe"],
-            "T_cmb": param["Tcmb"],
-            "N_ur": param["Neff"],
+            "YHe": param["Y_He"],
+            "T_cmb": param["T_cmb"],
+            "N_ur": param["N_eff"],
             "N_ncdm": 0,
             "Omega_k": 0.0,
             "recombination": "recfast",
@@ -88,7 +88,7 @@ def test_power_spectra_with_reionization_match_class():
             c.struct_cleanup()
             c.empty()
         ell = raw["ell"]
-        factor = ell * (ell + 1.0) * (cosmology["Tcmb"] * 1.0e6) ** 2 / (2.0 * np.pi)
+        factor = ell * (ell + 1.0) * (cosmology["T_cmb"] * 1.0e6) ** 2 / (2.0 * np.pi)
         dl_class.append(
             {name: (raw[name] * factor)[TT_ELLS] for name in ("tt", "te", "ee")}
         )

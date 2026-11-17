@@ -15,8 +15,8 @@ The contract is `eb.solve_eb(cosmologies, k, a, keep=names,
 extra=components)`: named quantities evaluated in the kernel at the saved
 scale factors, the line-of-sight sources being the `LineOfSightSources` component
 (`sources.py`) passed as `extra`; error weights by state name; differentiable in
-`DIFFERENTIABLE_PARAMETERS` or in the seven leading `DIRECTED_NAMES` inputs
-(five densities, `YHe`, `Tcmb`) passed as `inputs=` (`eb.directed_inputs`
+`eb.differentiable_parameters(model)` or in the seven leading `DIRECTED_NAMES` inputs
+(five densities, `Y_He`, `T_cmb`) passed as `inputs=` (`eb.directed_inputs`
 gives a cosmology's). DISCO-EB integrates in the scale factor with no
 background pass (2026-11-17), so nothing here reads a background function:
 the conformal time is a kept state, `tau` (the seventh of `SOURCE_KEEP`),
@@ -28,7 +28,7 @@ directly.
 
 Since 2026-11-15 a DISCO-EB model is a class and a cosmology an instance of
 it, `discoeb.LCDM(omega_b=..., omega_c=..., omega_de=..., ...)` in physical
-densities, or `LCDM.from_density_parameters(Omegam=..., Omegab=..., H0=...,
+densities, or `LCDM.from_density_parameters(Omega_m=..., Omega_b=..., H_0=...,
 ...)` (also `LCDM_MNU`, `W0WACDM`,
 `W0WACDM_MNU` or a user's class), and every solve takes one cosmology or a
 list of one model's. So do the entry points here:
@@ -40,7 +40,7 @@ which the grid caches key on, and its class; `sources.cosmology_of` turns
 the pair back into a cosmology). `polarization_error_weights` and
 `source_model` take the model class. Tests holding parameter dictionaries
 go through `tests/cosmologies.cosmologies_of(model, params)`, which converts
-a dictionary in `Omegam`, `Omegab` and `H0` (`spec.physical_parameters`)
+a dictionary in `Omega_m`, `Omega_b` and `H_0` (`spec.physical_parameters`)
 and is `model.from_dict` over one or a list.
 
 ## Development
@@ -118,8 +118,9 @@ imports `sources`, `lensing` `transfer`, `spectra` both, `main` all;
      to 1e-4 at z=1100; P(k) to 1e-4)
    - The sources are the `LineOfSightSources` component appended to the
      perturbation model (`source_model(model)`): `phi` from
-     the sums `dgrho`, `dgq`, `dgpi`, the three CAMB-form sources from
-     `polter`, `sigma`, `vb`, `g`. `solve_eb` compiles them into its keep hook,
+     the sums `delta_rho`, `momentum`, `stress` (DISCO-EB's plain convention:
+     densities in units of `omega`, Ma & Bertschinger variables), the three
+     CAMB-form sources from `Pi`, `alpha`, `theta_b`, `g`. `solve_eb` compiles them into its keep hook,
      for the batch and for the differentiable path alike
      (`cl_power_spectrum_jax` passes the densities and thermal inputs as
      `inputs=`, and the tangent is formed in the kernel, with no history
@@ -129,7 +130,7 @@ imports `sources`, `lensing` `transfer`, `spectra` both, `main` all;
      neutrino (`test_power_spectra_match_class_with_massive_neutrinos`: TT
      within 1 percent, EE/TE within 2 percent; CLASS gets `T_ncdm =
      (4/11)^(1/3)`, our exact neutrino temperature, and `N_ur` = the massless
-     `Neff`). `cl_power_spectrum_jax` builds the model without the thermal
+     `N_eff`). `cl_power_spectrum_jax` builds the model without the thermal
      history, so a massive-neutrino model fails there with a `NameError` on
      `rhonu`
    - The CMB solves pass `polarization_error_weights(model)` -- weights by

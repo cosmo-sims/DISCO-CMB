@@ -74,14 +74,14 @@ def cosmologies(n, offset):
         h = 0.6732117 * (1.0 + 0.004 * np.sin(np.pi * phase))
         out.append(
             LCDM.from_density_parameters(
-                Omegam=(omega_b + omega_c) / h**2,
-                Omegab=omega_b / h**2,
+                Omega_m=(omega_b + omega_c) / h**2,
+                Omega_b=omega_b / h**2,
                 A_s=2.100549e-9,
                 n_s=0.9660499,
-                H0=100.0 * h,
-                Tcmb=2.7255,
-                YHe=0.2454006,
-                Neff=3.046,
+                H_0=100.0 * h,
+                T_cmb=2.7255,
+                Y_He=0.2454006,
+                N_eff=3.046,
             )
         )
     return out
@@ -99,7 +99,7 @@ def timed(f, *args, **kwargs):
 
 # Matter power spectrum: one solve_eb launch, then P(k) from what it kept.
 def matter_power(k, batch):
-    keep = ("clxc", "clxb")
+    keep = ("delta_c", "delta_b")
     values = solve_eb(  # (cosmology, name, k, a)
         batch,
         k,

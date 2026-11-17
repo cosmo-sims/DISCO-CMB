@@ -49,7 +49,7 @@ def _class_spectra(param, lmax=LMAX_CLASS):
     """
 
     Class = pytest.importorskip("classy").Class
-    h = param["H0"] / 100.0
+    h = param["H_0"] / 100.0
     cosmo = Class()
     cosmo.set(
         {
@@ -57,14 +57,14 @@ def _class_spectra(param, lmax=LMAX_CLASS):
             "lensing": "yes",
             "l_max_scalars": lmax,
             "h": h,
-            "omega_b": param["Omegab"] * h**2,
-            "omega_cdm": (param["Omegam"] - param["Omegab"]) * h**2,
+            "omega_b": param["Omega_b"] * h**2,
+            "omega_cdm": (param["Omega_m"] - param["Omega_b"]) * h**2,
             "A_s": param["A_s"],
             "n_s": param["n_s"],
             "k_pivot": param["k_p"],
-            "T_cmb": param["Tcmb"],
-            "YHe": param["YHe"],
-            "N_ur": param["Neff"],
+            "T_cmb": param["T_cmb"],
+            "YHe": param["Y_He"],
+            "N_ur": param["N_eff"],
             "N_ncdm": 0,
             "Omega_k": 0.0,
             "recombination": "recfast",
@@ -81,7 +81,7 @@ def _class_spectra(param, lmax=LMAX_CLASS):
     finally:
         cosmo.struct_cleanup()
         cosmo.empty()
-    norm = (param["Tcmb"] * 1.0e6) ** 2
+    norm = (param["T_cmb"] * 1.0e6) ** 2
     unlensed = {name: raw[name] * norm for name in UNLENSED}
     unlensed["pp"] = raw["pp"]
     return unlensed, {name: lensed[name] * norm for name in LENSED}
@@ -219,7 +219,7 @@ def test_lensed_spectra_end_to_end_match_class():
         cosmologies_of(LCDM, [cosmology]), grids=grids, lensing_potential_ells=ells_pp
     )
 
-    norm = (cosmology["Tcmb"] * 1.0e6) ** 2
+    norm = (cosmology["T_cmb"] * 1.0e6) ** 2
     unlensed = {
         name: cl_on_every_ell(ells, getattr(cl, name) * norm, E2E_LMAX)
         for name in UNLENSED

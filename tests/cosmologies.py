@@ -10,38 +10,38 @@ import numpy as np
 import pytest
 
 REFERENCE_COSMOLOGY = {
-    "Omegam": (0.02238280 + 0.1201075) / 0.6732117**2,
-    "Omegab": 0.02238280 / 0.6732117**2,
+    "Omega_m": (0.02238280 + 0.1201075) / 0.6732117**2,
+    "Omega_b": 0.02238280 / 0.6732117**2,
     "w_DE_0": -1.0,
     "w_DE_a": 0.0,
     "cs2_DE": 1.0,
-    "Omegak": 0.0,
+    "Omega_k": 0.0,
     "A_s": 2.100549e-9,
     "n_s": 0.9660499,
-    "H0": 67.32117,
-    "Tcmb": 2.7255,
-    "YHe": 0.2454006,
-    "Neff": 3.046,
-    "Nmnu": 0.0,
-    "mnu": 0.0,
+    "H_0": 67.32117,
+    "T_cmb": 2.7255,
+    "Y_He": 0.2454006,
+    "N_eff": 3.046,
+    "N_mnu": 0.0,
+    "m_nu": 0.0,
     "k_p": 0.05,
 }
 
-DENSITY_NAMES = ("grhog", "grhornomass", "grhoc", "grhob", "grhov")
+DENSITY_NAMES = ("omega_g", "omega_ur", "omega_c", "omega_b", "omega_de")
 BATCH_SIZE_CASES = [pytest.param(1, id="N1"), pytest.param(128, id="N128")]
 
 
 def cosmologies_of(model, params):
     """The DISCO-EB cosmologies of parameter dictionaries: one for a dictionary, a list for a list.
 
-    A dictionary in ``Omegam``, ``Omegab`` and ``H0`` is converted to the
+    A dictionary in ``Omega_m``, ``Omega_b`` and ``H_0`` is converted to the
     model's physical densities first.
     """
 
     if not isinstance(params, dict):
         return [cosmologies_of(model, p) for p in params]
-    if "Omegam" in params:
-        params = model.spec.physical_parameters(params)
+    if "Omega_m" in params:
+        params = model.physical_parameters(params)
     return model.from_dict(params)
 
 
@@ -59,13 +59,13 @@ def _perturbed_cosmologies(n):
         h = 0.6732117 * (1.0 + 0.004 * np.sin(np.pi * ph))
         param.update(
             {
-                "Omegam": (omega_b_h2 + omega_c_h2) / h**2,
-                "Omegab": omega_b_h2 / h**2,
-                "H0": 100.0 * h,
-                "YHe": REFERENCE_COSMOLOGY["YHe"]
+                "Omega_m": (omega_b_h2 + omega_c_h2) / h**2,
+                "Omega_b": omega_b_h2 / h**2,
+                "H_0": 100.0 * h,
+                "Y_He": REFERENCE_COSMOLOGY["Y_He"]
                 * (1.0 + 0.003 * np.cos(0.5 * np.pi * ph)),
-                "Tcmb": REFERENCE_COSMOLOGY["Tcmb"] * (1.0 + 0.0015 * ph),
-                "Neff": REFERENCE_COSMOLOGY["Neff"]
+                "T_cmb": REFERENCE_COSMOLOGY["T_cmb"] * (1.0 + 0.0015 * ph),
+                "N_eff": REFERENCE_COSMOLOGY["N_eff"]
                 * (1.0 + 0.002 * np.sin(2.0 * np.pi * ph)),
             }
         )

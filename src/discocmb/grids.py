@@ -23,7 +23,7 @@ from typing import NamedTuple
 
 import discoeb as eb
 import numpy as np
-from discoeb import A_START
+from discoeb import A_START, H100
 from scipy import integrate
 
 from .sources import cosmology_of, fiducial, solve_sources, visibility_on_grid
@@ -43,16 +43,16 @@ Z_REION_SEARCH_MAX = 30.0
 """Redshift below which to look for a reionization bump in the visibility."""
 
 
-def _grhoa4(a, grhog, grhor, grhoc, grhob, grhov):
-    """Return ``8 pi G rho a^4``, so that ``a' = sqrt(grhoa4 / 3)``."""
+def _rho_a4(a, omega_g, omega_ur, omega_c, omega_b, omega_de):
+    """Return ``rho a^4`` in units of ``omega``, so that ``a' = H100 sqrt(rho a^4)``."""
 
-    return grhog + grhor + (grhoc + grhob) * a + grhov * a**4
+    return omega_g + omega_ur + (omega_c + omega_b) * a + omega_de * a**4
 
 
 def _dtau_da(a, *dens):
     """Return ``dtau/da = 1 / a'``."""
 
-    return np.sqrt(3.0 / _grhoa4(a, *dens))
+    return 1.0 / (H100 * np.sqrt(_rho_a4(a, *dens)))
 
 
 SUMMARY_K = 1.0e-3
@@ -107,7 +107,7 @@ def _grid_summary(cosmology, model) -> dict[str, float]:
     envelope.
     """
 
-    # grhog, grhornomass, grhoc, grhob, grhov: the first five directed inputs
+    # omega_g, omega_ur, omega_c, omega_b, omega_de: the first five directed inputs
     dens = tuple(
         float(x) for x in eb.directed_inputs(cosmology_of(cosmology, model))[0, :5]
     )
@@ -124,23 +124,23 @@ def _grid_summary(cosmology, model) -> dict[str, float]:
     right = float(np.interp(half, vis[peak:][::-1], tau_grid[peak:][::-1]))
     delta_tau_rec = max((right - left) / (2.0 * np.sqrt(2.0 * np.log(2.0))), 1.0)
 
-    grhog_v, grhor_v, grhoc_v, grhob_v, _ = dens
+    omega_g, omega_ur, omega_c, omega_b, _ = dens
     tau_eq = float(
-        np.interp((grhog_v + grhor_v) / (grhoc_v + grhob_v), a_vals, tau_grid)
+        np.interp((omega_g + omega_ur) / (omega_c + omega_b), a_vals, tau_grid)
     )
 
     # Comoving sound horizon r_s = int c_s dtau = int_0^{a_star} da / (a' sqrt(3(1+R))),
-    # with a' = sqrt(grhoa4/3) and R = 3 rho_b / (4 rho_g).
+    # with a' = H100 sqrt(rho a^4) and R = 3 rho_b / (4 rho_g).
     def sound_integrand(ap):
-        r = 0.75 * grhob_v * ap / grhog_v
-        return 1.0 / np.sqrt(_grhoa4(ap, *dens) * (1.0 + r))
+        r = 0.75 * omega_b * ap / omega_g
+        return 1.0 / (H100 * np.sqrt(3.0 * _rho_a4(ap, *dens) * (1.0 + r)))
 
     r_s = float(integrate.quad(sound_integrand, 0.0, a_star, limit=200)[0])
 
     # Silk damping scale from the photon diffusion length.
     a_silk = np.linspace(max(float(a_vals[0]), 1.0e-8), a_star, 5000)
     opacity_silk = np.maximum(np.interp(a_silk, a_vals, opacity), 1.0e-30)
-    r = 0.75 * grhob_v * a_silk / grhog_v
+    r = 0.75 * omega_b * a_silk / omega_g
     integrand_d = (
         (r**2 + 16.0 * (1.0 + r) / 15.0)
         / (6.0 * (1.0 + r) ** 2 * opacity_silk)
