@@ -334,8 +334,8 @@ def solve_sources(cosmologies, k_values, a_save, *, inputs=None, **solve_kwargs)
     that keeps :data:`SOURCE_KEEP` at the scale factors ``a_save``, from
     ``discoeb.A_START`` to 1. The launch uses
     :func:`polarization_error_weights` unless ``solve_kwargs`` has
-    ``error_weights``. Pass DISCO-EB's directed ``inputs`` to differentiate
-    with respect to them (:func:`~discocmb.main.cl_power_spectrum_jax`).
+    ``error_weights``. Pass ``inputs``, ``{name: values}`` of DISCO-EB's
+    parameter-row columns, to differentiate with respect to them (:func:`~discocmb.main.cl_power_spectrum_jax`).
     """
 
     batch = as_cosmologies(cosmologies)

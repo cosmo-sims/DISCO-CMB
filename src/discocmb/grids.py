@@ -107,9 +107,10 @@ def _grid_summary(cosmology, model) -> dict[str, float]:
     envelope.
     """
 
-    # omega_g, omega_ur, omega_c, omega_b, omega_de: the first five directed inputs
+    own = eb.solve_inputs(cosmology_of(cosmology, model))
     dens = tuple(
-        float(x) for x in eb.directed_inputs(cosmology_of(cosmology, model))[0, :5]
+        float(own[name][0])
+        for name in ("omega_g", "omega_ur", "omega_c", "omega_b", "omega_de")
     )
     tau_grid, a_vals, opacity = _kernel_thermal_history(cosmology, model)
     tau0 = float(tau_grid[-1])

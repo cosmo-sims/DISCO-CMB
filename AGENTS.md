@@ -15,9 +15,11 @@ The contract is `eb.solve_eb(cosmologies, k, a, keep=names,
 extra=components)`: named quantities evaluated in the kernel at the saved
 scale factors, the line-of-sight sources being the `LineOfSightSources` component
 (`sources.py`) passed as `extra`; error weights by state name; differentiable in
-`eb.differentiable_parameters(model)` or in the seven leading `DIRECTED_NAMES` inputs
-(five densities, `Y_He`, `T_cmb`) passed as `inputs=` (`eb.directed_inputs`
-gives a cosmology's). DISCO-EB integrates in the scale factor with no
+every parameter of the cosmologies, forward mode only (`jax.jvp`,
+`jax.jacfwd`; modax raises on `jax.grad`), or in columns of the parameter
+row passed as `inputs={name: values}` (2026-11-18; `eb.solve_inputs` gives
+a cosmology's; `cl_power_spectrum_jax` passes the five densities, `Y_He`
+and `T_cmb`). DISCO-EB integrates in the scale factor with no
 background pass (2026-11-17), so nothing here reads a background function:
 the conformal time is a kept state, `tau` (the seventh of `SOURCE_KEEP`),
 and its last value a cosmology's conformal age. A change

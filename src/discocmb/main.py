@@ -18,7 +18,6 @@
 
 from __future__ import annotations
 
-import discoeb as eb
 import jax.numpy as jnp
 import numpy as np
 
@@ -205,6 +204,10 @@ def compute_cl_power_spectrum_batch(
     return tgrids.ells, cl, dl, cl_pp
 
 
+DENSITY_INPUTS = ("omega_g", "omega_ur", "omega_c", "omega_b", "omega_de")
+THERMAL_INPUTS = ("Y_He", "T_cmb")
+
+
 def cl_power_spectrum_jax(
     cosmology,
     densities=None,
@@ -225,10 +228,10 @@ def cl_power_spectrum_jax(
 
     ``C_l`` and ``D_l`` are :class:`~discocmb.spectra.Spectra` of shape
     ``(n_ell,)``. ``densities`` (``omega_g, omega_ur, omega_c, omega_b, omega_de``)
-    and ``thermal`` (``Y_He, T_cmb``) lead DISCO-EB's directed inputs
-    (:data:`discoeb.DIRECTED_NAMES`) and default to the cosmology's own.
+    and ``thermal`` (``Y_He, T_cmb``) are columns of DISCO-EB's parameter
+    row (:func:`discoeb.solve_inputs`) and default to the cosmology's own.
     Pass them as JAX values to differentiate the spectra with respect to
-    them.
+    them, in forward mode (``jax.jvp``, ``jax.jacfwd``).
 
     The kernel forms the derivative itself. It carries forward sensitivities
     through the hierarchy and the recombination history, and the source
@@ -245,15 +248,11 @@ def cl_power_spectrum_jax(
     """
 
     (given,) = as_cosmologies(cosmology, "the cosmology")
-    inputs = None
-    if densities is not None or thermal is not None:
-        own = jnp.asarray(eb.directed_inputs(given)[0])
-        inputs = jnp.concatenate(
-            [
-                own[:5] if densities is None else jnp.asarray(densities, jnp.float64),
-                own[5:7] if thermal is None else jnp.asarray(thermal, jnp.float64),
-            ]
-        )[None]
+    inputs = {}
+    for names, values in ((DENSITY_INPUTS, densities), (THERMAL_INPUTS, thermal)):
+        if values is not None:
+            values = jnp.asarray(values, jnp.float64)
+            inputs.update({name: values[i] for i, name in enumerate(names)})
     transfer, tgrids = compute_transfer_batch(
         given,
         grids=grids,
@@ -263,7 +262,7 @@ def cl_power_spectrum_jax(
         n_k_fine=n_k_fine,
         k_fine_values=k_fine_values,
         projection_dtype=projection_dtype,
-        inputs=inputs,
+        inputs=inputs or None,
         **solve_kwargs,
     )
     cl, dl, _ = spectra_from_transfer(

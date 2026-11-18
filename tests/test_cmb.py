@@ -518,11 +518,11 @@ def test_power_spectra_derivatives(benchmark):
 
     The CMB counterpart of ``test_matter_power_spectrum_derivatives``: the five
     densities enter the hierarchy and the source algebra, and both paths are in
-    the total derivative. Timed as there, ``jax.value_and_grad`` of the summed
-    spectra; checked per multipole by one forward solve per density against
-    central differences of the same function, and the gradient against the
-    summed forward derivatives (the transposed sensitivity rule against the
-    untransposed one).
+    the total derivative. Timed as there, ``jax.jacfwd`` of the summed
+    spectra (modax differentiates in forward mode only); checked per multipole
+    by one forward solve per density against central differences of the same
+    function, and the gradient against the summed forward derivatives (five
+    directions in one launch against one launch each).
 
     The error is measured against the largest ``|dD_l/d(density)|`` of each
     spectrum over the multipoles, not multipole by multipole: ``dD_l/domega_b`` changes sign across
@@ -549,16 +549,14 @@ def test_power_spectra_derivatives(benchmark):
 
     import jax
     import jax.numpy as jnp
-    from discoeb import LCDM, directed_inputs
+    from discoeb import LCDM, solve_inputs
 
     from discocmb.main import cl_power_spectrum_jax
 
     cosmology = _perturbed_cosmologies(1)[0]
     kwargs = _spectrum_kwargs(cosmologies_of(LCDM, [cosmology]))
-    # omega_g, omega_ur, omega_c, omega_b, omega_de: the first five directed inputs
-    densities = jnp.asarray(
-        np.asarray(directed_inputs(cosmologies_of(LCDM, cosmology)))[0, :5]
-    )
+    own = solve_inputs(cosmologies_of(LCDM, cosmology))
+    densities = jnp.stack([own[name][0] for name in DENSITY_NAMES])
     assert densities.shape == (len(DENSITY_NAMES),)
 
     def spectrum(d, **tolerances):
@@ -567,10 +565,14 @@ def test_power_spectra_derivatives(benchmark):
         )
         return jnp.stack(dl)  # (3, n_ell): TT, TE, EE
 
-    value_and_grad = jax.value_and_grad(lambda d: jnp.sum(spectrum(d)))
+    def summed_spectrum(d):
+        total = jnp.sum(spectrum(d))
+        return total, total
+
+    value_and_grad = jax.jacfwd(summed_spectrum, has_aux=True)
 
     def run():
-        value, grad = value_and_grad(densities)
+        grad, value = value_and_grad(densities)
         return float(value), np.asarray(jax.block_until_ready(grad))
 
     value, grad = benchmark.pedantic(run, rounds=1, warmup_rounds=1, iterations=1)
@@ -686,7 +688,7 @@ def test_sources_come_from_the_component_model():
     k = np.geomspace(1e-3, 0.3, n_k)
     a = np.geomspace(1e-3, 1e-2, n_tau)
     spec, dicts = _batch_of(cosmologies_of(LCDM, REFERENCE_COSMOLOGY))
-    columns = _columns(dicts, spec, held=False)
+    columns = _columns(dicts, spec)
     params = np.asarray(_pack(LCDM.resolved(), (), tuple(k.tolist()), columns)[0])
     columns = parameter_layout(LCDM).columns
     # a time with every mode outside k tau = 45, where the radiation is not
@@ -694,7 +696,7 @@ def test_sources_come_from_the_component_model():
     # hold. The conformal time is a state of the joint model.
     y[..., model.index["tau"]] = 10.0
     row = {name: float(params[0, column]) for name, column in columns.items()}
-    densities = params[0, :5]
+    densities = [row[name] for name in DENSITY_NAMES]
 
     reference = _reference_sources(model.index, y, k, a, densities)
     base = dict(row)
