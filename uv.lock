@@ -999,9 +999,9 @@ docs = [
 
 [package.metadata]
 requires-dist = [
-    { name = "disco-eb", specifier = ">=2.0.0" },
-    { name = "disco-eb", extras = ["cuda12"], marker = "extra == 'cuda12'", specifier = ">=2.0.0" },
-    { name = "disco-eb", extras = ["cuda13"], marker = "extra == 'cuda13'", specifier = ">=2.0.0" },
+    { name = "disco-eb", editable = "../DISCO-EB" },
+    { name = "disco-eb", extras = ["cuda12"], marker = "extra == 'cuda12'", editable = "../DISCO-EB" },
+    { name = "disco-eb", extras = ["cuda13"], marker = "extra == 'cuda13'", editable = "../DISCO-EB" },
     { name = "numpy" },
     { name = "scipy" },
 ]
@@ -1027,8 +1027,8 @@ docs = [
 
 [[package]]
 name = "disco-eb"
-version = "2.0.0"
-source = { registry = "https://pypi.org/simple" }
+version = "2.1.0"
+source = { editable = "../DISCO-EB" }
 dependencies = [
     { name = "jax", version = "0.6.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "jax", version = "0.10.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
@@ -1038,10 +1038,7 @@ dependencies = [
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/5e/35/fefb9e4e394c41dd6c64d32a5e571754110c4638da21b545dc2a7f8e5e54/disco_eb-2.0.0.tar.gz", hash = "sha256:45155ec7b6613c5394f89b075a0711484da81ec91a125bf3dcbb046d41a37fdd", size = 86988, upload-time = "2026-11-11T17:38:17.736Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/1c/6a/ddcb63c104af62ecbefb4ca007bd3a2bb85c6a518ce9eeab8b952575b634/disco_eb-2.0.0-py3-none-any.whl", hash = "sha256:ff5630b041ba91d2e0e16ffafa6e87d33137867a9a257bfd376ca37a12cfcf3c", size = 66291, upload-time = "2026-11-11T17:38:16.253Z" },
+    { name = "typing-extensions", marker = "python_full_version < '3.11'" },
 ]
 
 [package.optional-dependencies]
@@ -1053,6 +1050,41 @@ cuda12 = [
 cuda13 = [
     { name = "jax", version = "0.10.2", source = { registry = "https://pypi.org/simple" }, extra = ["cuda13"], marker = "python_full_version == '3.11.*'" },
     { name = "jax", version = "0.12.0.1", source = { registry = "https://pypi.org/simple" }, extra = ["cuda13"], marker = "python_full_version >= '3.12'" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jax", specifier = ">=0.6.2" },
+    { name = "jax", extras = ["cuda12"], marker = "extra == 'cuda12'", specifier = ">=0.6.2" },
+    { name = "jax", extras = ["cuda13"], marker = "python_full_version >= '3.11' and extra == 'cuda13'", specifier = ">=0.9.1" },
+    { name = "modax-solvers", specifier = ">=0.5.0" },
+    { name = "numba-enzyme-cuda", specifier = ">=0.3.0" },
+    { name = "numpy", specifier = ">=2.2.6" },
+    { name = "typing-extensions", marker = "python_full_version < '3.11'", specifier = ">=4.1" },
+]
+provides-extras = ["cuda12", "cuda13"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "classy", specifier = ">=3.3.4.0" },
+    { name = "ipykernel", specifier = ">=6.31.0" },
+    { name = "matplotlib", specifier = ">=3.9.4" },
+    { name = "nbclient", specifier = ">=0.10" },
+    { name = "pre-commit", specifier = ">=4.4.0" },
+    { name = "pytest", specifier = ">=9.0.2" },
+    { name = "pytest-benchmark", specifier = ">=5.2.3" },
+    { name = "pytest-cov", specifier = ">=7.0.0" },
+    { name = "pytest-regressions", specifier = ">=2.10.0" },
+    { name = "pytest-xdist", specifier = ">=3.8.0" },
+    { name = "ruff", specifier = ">=0.15.5" },
+    { name = "ty", specifier = ">=0.0.83" },
+]
+docs = [
+    { name = "myst-nb", specifier = ">=1.2" },
+    { name = "sphinx", specifier = ">=8.1" },
+    { name = "sphinx-autobuild", specifier = ">=2024.10" },
+    { name = "sphinx-book-theme", specifier = ">=1.1" },
+    { name = "sphinx-design", specifier = ">=0.6" },
 ]
 
 [[package]]
@@ -2086,7 +2118,7 @@ wheels = [
 
 [[package]]
 name = "modax-solvers"
-version = "0.2.2"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cvxopt" },
@@ -2108,9 +2140,9 @@ dependencies = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9c/50/37af044920a74fc058f817cf0024efc8c8251c952fd2eef86a484bc6ce43/modax_solvers-0.2.2.tar.gz", hash = "sha256:713e16bf3e29b26776590e599ae8024f664754a1d3bf87bef990123df89cf224", size = 136896, upload-time = "2026-11-11T17:07:27.407Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b4/ab/3911c1328b2032ab62c4b988242dcb882f74158738e5a02914bfc0cc1c51/modax_solvers-0.5.0.tar.gz", hash = "sha256:fa96e509da585ece2d8f72edf542dea60b79061c0643edd508db520373bd1b9c", size = 139379, upload-time = "2026-11-18T23:26:17.071Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/66/c4/bc52ef5cdddc014902ed7cc996f13a51d6ea273b520acab54283fe444a04/modax_solvers-0.2.2-py3-none-any.whl", hash = "sha256:5ec498901ba421516633749c04df7fce9680aa6a4c7e260c167e750abbae316c", size = 106710, upload-time = "2026-11-11T17:07:26.04Z" },
+    { url = "https://files.pythonhosted.org/packages/40/71/a6ef18c06dd92a1b754490f34f528382f64fcc5c5107f126a32e1184a335/modax_solvers-0.5.0-py3-none-any.whl", hash = "sha256:7aa9e0ec6120fa0caa23452cb1b7504c7965c9416808fc2144b0be71163097b4", size = 105964, upload-time = "2026-11-18T23:26:15.839Z" },
 ]
 
 [[package]]

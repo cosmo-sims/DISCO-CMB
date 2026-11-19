@@ -81,6 +81,11 @@ constraint-dependencies = [
 ]
 override-dependencies = ["numba>=0.61", "llvmlite>=0.44"]
 
+[tool.uv.sources]
+# DISCO-EB from the sibling checkout until a release carries the
+# model classes this package uses. Remove before releasing.
+disco-eb = { path = "../DISCO-EB", editable = true }
+
 [tool.semantic_release]
 # python-semantic-release (the `publish` workflow) reads the Conventional
 # Commits since the last `v*` tag, picks the next version, writes it here,
