@@ -59,7 +59,9 @@ markers, so edit those in the README. Keep the site under 1000 words.
 
 CI (`.github/workflows/`) mirrors modax's: `lint`, `types`, `tests`, `docs`
 (GitHub Pages) and `publish` (python-semantic-release on every push to
-`main`, then PyPI by trusted publishing as `disco-cmb`). `tests` runs on the runner named
+`main`, then PyPI by trusted publishing as `disco-cmb`; in
+`cosmo-sims/DISCO-CMB` only, so a push to a fork's `main` releases
+nothing). `tests` runs on the runner named
 by the variable `GPU_RUNNER` (else `ubuntu-latest`, where the GPU tests
 skip) and writes `discocmb-coverage.json` to the gist `COVERAGE_GIST_ID`
 with the secret `GIST_TOKEN`.
