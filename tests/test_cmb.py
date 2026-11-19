@@ -91,7 +91,10 @@ SUCCESSIVE_TOLERANCE = 0.25
 # the multipoles; see ``test_power_spectra_derivatives``. The central
 # differences carry the solve's noise: the worst entry measured 1.2e-3 to
 # 2.2e-3 over rounding-level changes of the cosmology, and a steady 2.15e-3
-# since the solve runs in the scale factor.
+# since the solve runs in the scale factor. From then until 2026-11-19 the
+# test stopped at the first density, omega_g: a kink in the resampling
+# (transfer.RESAMPLE_STENCIL) and the aliased k quadrature
+# (main.DERIVATIVE_N_K_FINE) left omega_c and omega_b 5 to 10 percent off.
 CL_DERIV_GATE = 2.5e-3
 
 # Relative step of the central differences of ``test_power_spectra_derivatives``.
@@ -216,7 +219,7 @@ def _assert_matches_class(dl_ours, dl_class, ells, who=lambda i: f"cosmology {i}
     gate(np.where(correlated, diff / np.abs(te_c), 0.0), POL_GATE, "TE D_ell")
 
 
-def _spectrum_kwargs(batch):
+def _spectrum_kwargs(batch, n_k_fine=1500):
     """The grids of every spectrum here, shaped by the batch's first cosmology.
 
     ``batch`` is a list of DISCO-EB cosmologies of one model.
@@ -235,7 +238,7 @@ def _spectrum_kwargs(batch):
             k_values=k_values,
             ells=TT_ELLS,
             n_save=CMB_N_SAVE,
-            n_k_fine=1500,
+            n_k_fine=n_k_fine,
         ),
     }
 
@@ -551,10 +554,15 @@ def test_power_spectra_derivatives(benchmark):
     import jax.numpy as jnp
     from discoeb import LCDM, solve_inputs
 
-    from discocmb.main import cl_power_spectrum_jax
+    from discocmb.main import DERIVATIVE_N_K_FINE, cl_power_spectrum_jax
 
     cosmology = _perturbed_cosmologies(1)[0]
-    kwargs = _spectrum_kwargs(cosmologies_of(LCDM, [cosmology]))
+    # The fine k grid of a derivative: at the spectra's 1500 modes the
+    # quadrature aliases j_l(k chi), and the derivatives in the densities
+    # that move the distance to last scattering are 5 to 27 percent off.
+    kwargs = _spectrum_kwargs(
+        cosmologies_of(LCDM, [cosmology]), n_k_fine=DERIVATIVE_N_K_FINE
+    )
     own = solve_inputs(cosmologies_of(LCDM, cosmology))
     densities = jnp.stack([own[name][0] for name in DENSITY_NAMES])
     assert densities.shape == (len(DENSITY_NAMES),)
@@ -607,7 +615,10 @@ def test_power_spectra_derivatives(benchmark):
             f"against central difference {finite[s, worst]:.8e}, "
             f"{err[s, worst]:.3g} of the derivative's scale {scale[s, 0]:.3e}"
         )
-    np.testing.assert_allclose(grad, summed, rtol=1.0e-6, err_msg="grad vs summed jvp")
+    # Five directions beside copies of the trajectories in one launch, against
+    # one launch each: 2e-5 apart on modax 0.5.0 (1e-6 before it, when a
+    # differentiated launch had the fp64 LU).
+    np.testing.assert_allclose(grad, summed, rtol=1.0e-4, err_msg="grad vs summed jvp")
 
 
 # ---------------------------------------------------------------------------

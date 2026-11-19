@@ -204,6 +204,16 @@ def compute_cl_power_spectrum_batch(
     return tgrids.ells, cl, dl, cl_pp
 
 
+DERIVATIVE_N_K_FINE = 6000
+"""Fine wave modes of :func:`cl_power_spectrum_jax`'s ``k`` quadrature.
+
+Four times the 1500 that the spectra themselves need. A derivative in a
+parameter that moves the distance to last scattering sees how the fine
+grid samples ``j_l(k chi)``: at 1500 the samples alias it, which leaves
+``D_l`` within 1e-3 of CLASS but ``dD_l/domega_c`` 27 percent of its
+largest value off at ``l = 1200`` and 6 to 12 percent from ``l = 240``. At
+6000 it is within 1 percent at every multipole (2026-11-19)."""
+
 DENSITY_INPUTS = ("omega_g", "omega_ur", "omega_c", "omega_b", "omega_de")
 THERMAL_INPUTS = ("Y_He", "T_cmb")
 
@@ -217,7 +227,7 @@ def cl_power_spectrum_jax(
     k_values: np.ndarray | None = None,
     ells: np.ndarray | None = None,
     n_save: int = 1000,
-    n_k_fine: int = 1500,
+    n_k_fine: int = DERIVATIVE_N_K_FINE,
     k_fine_values: np.ndarray | None = None,
     projection_dtype=jnp.float64,
     **solve_kwargs,
@@ -244,10 +254,16 @@ def cl_power_spectrum_jax(
     :func:`~discocmb.spectra.spectra_from_transfer` on a batch of one. The
     solve uses :func:`~discocmb.sources.polarization_error_weights` unless you
     pass ``error_weights``. The projection defaults to ``float64`` because
-    ``float32`` costs 2.6e-4 in ``D_l``, too much for a derivative.
+    ``float32`` costs 2.6e-4 in ``D_l``, too much for a derivative, and to
+    :data:`DERIVATIVE_N_K_FINE` fine wave modes, which the derivatives in
+    the densities need. Grids passed as ``grids`` must be that fine too.
     """
 
     (given,) = as_cosmologies(cosmology, "the cosmology")
+    # One cosmology leaves the device idle, so each direction runs in a
+    # thread of its own: sooner, and a thread's memory stays that of one
+    # sensitivity column. Five columns a thread reserve 9 GB of a 12 GB card.
+    solve_kwargs.setdefault("split_derivatives", True)
     inputs = {}
     for names, values in ((DENSITY_INPUTS, densities), (THERMAL_INPUTS, thermal)):
         if values is not None:

@@ -173,7 +173,17 @@ imports `sources`, `lensing` `transfer`, `spectra` both, `main` all;
      The fiducial's targets sit on its own points, where an even stencil
      changes sides and leaves a kink in the times: the two slopes differed
      by 15 percent of `dD_l/domega_b`, `jax.jvp` returned one and a central
-     difference their mean, which is the 5-point slope. There is no margin and no
+     difference their mean, which is the 5-point slope. Derivatives in the
+     densities also need a finer k quadrature than the spectra:
+     `cl_power_spectrum_jax` defaults to `DERIVATIVE_N_K_FINE` = 6000 fine
+     modes. At 1500 the quadrature aliases `j_l(k chi)`, which leaves D_l
+     within 1e-3 of CLASS but `dD_l/domega_c` 27 percent of its largest
+     value off a CLASS central difference at `l = 1200` (6 to 12 percent
+     from `l = 240`); at 6000 it is within 1 percent at every multipole. A
+     finite difference of the same pipeline has the same error, so only
+     CLASS shows it. `cl_power_spectrum_jax` also passes
+     `split_derivatives=True`: five columns a thread reserved 9 GB and ran
+     the suite out of memory. There is no margin and no
      `ValueError` any more; a conformal age away from the fiducial's costs
      resolution as the shift did (2.7e-4 in D_l at 1 percent, 1e-3 at 2,
      4e-3 at 5). Measured on the 128 batch against the tau solve: 414 ms
