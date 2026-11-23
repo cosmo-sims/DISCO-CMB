@@ -39,6 +39,20 @@ Two parts, both batched over cosmologies:
    :func:`lensed_spectra` then needs a few dozen matrix products per
    cosmology. It sums over every multipole, and :func:`cl_on_every_ell`
    splines the sampled spectra onto them.
+
+   Only the lensing correction goes through the quadrature. The unlensed
+   correlation function is each sum above with ``F_l = 1`` and no ``c_l``
+   terms, and it transforms back to the unlensed spectrum, so
+
+   ``C~_l = C_l + 2 pi int (xi_lensed - xi_unlensed) d^l``,
+
+   with ``F_l - 1`` in the leading term of each difference. The difference
+   decays with angle: the nodes beyond ``beta_max`` (``pi / 8`` by default)
+   are dropped and the weights taper to zero before it, which leaves the
+   spectra within 2e-5 of the full range for an eighth of the nodes. The
+   large low-``l`` power also stays out of the single-precision sums, whose
+   rounding it would otherwise spread over the damping tail (4e-3 of TT at
+   ``l = 2500``).
 """
 
 from __future__ import annotations
@@ -230,12 +244,15 @@ class LensingTables(NamedTuple):
 
     Each table holds ``d^l_{mm'}(beta)`` for ``l = 0..lmax`` on the nodes
     ``x = cos(beta)``, shape ``(lmax + 1, n)``. The name spells ``m m'``, with
-    ``m`` standing for a minus sign.
+    ``m`` standing for a minus sign. ``one_minus_d11`` is ``1 - d^l_11``,
+    formed in double precision, for ``sigma^2(beta)`` without cancellation.
+    The nodes are those with ``beta <= beta_max`` and ``weights`` carry the
+    taper.
     """
 
     lmax: int
     x: jax.Array  # (n,) cos(beta)
-    weights: jax.Array  # (n,)
+    weights: jax.Array  # (n,) quadrature weight times the taper
     d00: jax.Array
     d11: jax.Array
     d1m1: jax.Array
@@ -248,6 +265,7 @@ class LensingTables(NamedTuple):
     d20: jax.Array
     d1m3: jax.Array
     d2m4: jax.Array
+    one_minus_d11: jax.Array
 
 
 D_TABLES = (
@@ -314,23 +332,45 @@ def _wigner_d(m, mp, x, lmax):
 
 
 def lensing_tables(
-    lmax: int, n_points: int | None = None, dtype=jnp.float32
+    lmax: int,
+    n_points: int | None = None,
+    dtype=jnp.float32,
+    beta_max: float | None = np.pi / 8.0,
+    taper: float = 0.2,
 ) -> LensingTables:
     """Tabulate the quadrature and d-functions for :func:`lensed_spectra`.
 
-    ``n_points`` sets the Gauss-Legendre nodes in ``cos(beta)``. The default,
-    ``lmax + 1024``, resolves the correlation functions to better than 1e-4 of
-    the spectra. At ``lmax ~ 3000`` this takes several seconds on the host and
-    ~600 MB on the device in float32.
+    ``n_points`` sets the Gauss-Legendre nodes in ``cos(beta)`` over the
+    sphere, ``lmax + 1024`` by default. The tables keep those with ``beta <=
+    beta_max``, and the weights fall to zero as ``cos^2`` over the last
+    ``taper`` of that range. ``beta_max = None`` keeps every node.
+
+    With the default ``pi / 8`` the lensed TT, TE and EE are within 2e-5 of
+    the full range up to ``l = 2500`` (``pi / 16``: 5e-5, ``pi / 32``: 2e-4)
+    and BB within 1e-3 from ``l = 30``. Below that the taper removes up to 8
+    percent of BB, a white spectrum there whose correlation function reaches
+    large angles: pass ``beta_max=None`` for it. At ``lmax ~ 3000`` the
+    tables take about a second on the host and 100 MB on the device in
+    float32, against 700 MB for the full range.
     """
 
     n = n_points or (lmax + 1024)
     x, w = np.polynomial.legendre.leggauss(n)
+    if beta_max is not None:
+        beta = np.arccos(x)
+        keep = beta <= beta_max
+        x, w, beta = x[keep], w[keep], beta[keep]
+        start = (1.0 - taper) * beta_max
+        ramp = np.clip((beta - start) / max(beta_max - start, 1.0e-300), 0.0, 1.0)
+        w = w * np.cos(0.5 * np.pi * ramp) ** 2
+    tables = [_wigner_d(m, mp, x, lmax) for m, mp in D_TABLES]
+    one_minus_d11 = 1.0 - tables[D_TABLES.index((1, 1))]
     return LensingTables(
         lmax,
         jnp.asarray(x, dtype=jnp.float64),
         jnp.asarray(w, dtype=jnp.float64),
-        *(jnp.asarray(_wigner_d(m, mp, x, lmax), dtype=dtype) for m, mp in D_TABLES),
+        *(jnp.asarray(table, dtype=dtype) for table in tables),
+        jnp.asarray(one_minus_d11, dtype=dtype),
     )
 
 
@@ -385,36 +425,36 @@ def _lensed_one(cl_tt, cl_te, cl_ee, cl_pp, tables: LensingTables):
     norm = (2.0 * ell + 1.0) / (4.0 * jnp.pi)
     # Deflection correlation functions on the quadrature nodes.
     a = (norm * llp1 * cl_pp).astype(dtype)
-    c_gl = jnp.einsum("l,ln->n", a, tables.d11, precision=hi)
+    sigma2 = jnp.einsum("l,ln->n", a, tables.one_minus_d11, precision=hi)
     c_gl2 = jnp.einsum("l,ln->n", a, tables.d1m1, precision=hi)
-    sigma2 = (jnp.sum(a.astype(jnp.float64)) - c_gl.astype(jnp.float64)).astype(dtype)
-    damping = jnp.exp(
-        -0.5 * llp1.astype(dtype)[:, None] * sigma2[None, :]
-    )  # F_l, (l, n)
+    # F_l - 1 for the leading term of each difference from the unlensed
+    # correlation function, F_l for the others, (l, n).
+    less = jnp.expm1(-0.5 * llp1.astype(dtype)[:, None] * sigma2[None, :])
+    damping = less + 1.0
     # The anisotropic expansion parameter is c_l = h_l C_gl,2 with h_l = l(l+1)/2.
     # Each term is F_l times a power of C_gl,2(beta) times a sum over l.
     h = 0.5 * llp1
     b_t, b_x, b_e = (norm * cl_tt, norm * cl_te, norm * cl_ee)
 
-    def term(b, coefficient, d):
+    def term(b, coefficient, d, factor=damping):
         return jnp.einsum(
-            "l,ln,ln->n", (b * coefficient).astype(dtype), damping, d, precision=hi
+            "l,ln,ln->n", (b * coefficient).astype(dtype), factor, d, precision=hi
         )
 
     xi = (
-        term(b_t, 1.0, tables.d00)
+        term(b_t, 1.0, tables.d00, less)
         + c_gl2 * term(b_t, h, tables.d1m1)
         + c_gl2**2
         * (term(b_t, h**2 / 4.0, tables.d00) + term(b_t, h**2 / 4.0, tables.d2m2))
     )
     xi_plus = (
-        term(b_e, 1.0, tables.d22)
+        term(b_e, 1.0, tables.d22, less)
         + c_gl2 * term(b_e, h, tables.d13)
         + c_gl2**2
         * (term(b_e, h**2 / 4.0, tables.d22) + term(b_e, h**2 / 4.0, tables.d04))
     )
     xi_minus = (
-        term(b_e, 1.0, tables.d2m2)
+        term(b_e, 1.0, tables.d2m2, less)
         + c_gl2 * (term(b_e, h / 2.0, tables.d1m1) + term(b_e, h / 2.0, tables.d3m3))
         + c_gl2**2
         * (
@@ -424,7 +464,7 @@ def _lensed_one(cl_tt, cl_te, cl_ee, cl_pp, tables: LensingTables):
         )
     )
     xi_cross = (
-        term(b_x, 1.0, tables.d20)
+        term(b_x, 1.0, tables.d20, less)
         + c_gl2 * (term(b_x, h / 2.0, tables.d11) + term(b_x, h / 2.0, tables.d1m3))
         + c_gl2**2
         * (term(b_x, 3.0 * h**2 / 8.0, tables.d20) + term(b_x, h**2 / 8.0, tables.d2m4))
@@ -438,11 +478,13 @@ def _lensed_one(cl_tt, cl_te, cl_ee, cl_pp, tables: LensingTables):
             * jnp.einsum("ln,n->l", d, integrand, precision=hi).astype(jnp.float64)
         )
 
-    tt = back(xi, tables.d00)
-    te = back(xi_cross, tables.d20)
+    # The four xi are the lensed minus the unlensed correlation functions,
+    # and the unlensed ones transform back to the unlensed spectra.
+    tt = cl_tt + back(xi, tables.d00)
+    te = cl_te + back(xi_cross, tables.d20)
     plus = back(xi_plus, tables.d22)
     minus = back(xi_minus, tables.d2m2)
-    return tt, te, 0.5 * (plus + minus), 0.5 * (plus - minus)
+    return tt, te, cl_ee + 0.5 * (plus + minus), 0.5 * (plus - minus)
 
 
 @partial(jax.jit, static_argnames=("chunk",))
@@ -458,7 +500,7 @@ def lensed_spectra(
     :func:`discocmb.main.compute_cl_power_spectrum_batch`. The unlensed
     spectra must run a few hundred multipoles past the highest lensed one you
     need. It handles ``chunk`` cosmologies at a time, since each needs an
-    ``(lmax + 1, n_points)`` array of damping factors.
+    ``(lmax + 1, n)`` array of damping factors on the ``n`` nodes of ``tables``.
     """
 
     spectra = [
