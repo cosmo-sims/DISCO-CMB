@@ -27,7 +27,7 @@ classifiers = [
 dependencies = [
     # The Einstein-Boltzmann solve, through its interface, the discoeb
     # package; DISCO-EB brings JAX, modax and the CUDA stack.
-    "disco-eb>=2.0.0",
+    "disco-eb>=2.2.0",
     "numpy",
     "scipy",
 ]
@@ -35,9 +35,9 @@ dependencies = [
 [project.optional-dependencies]
 # DISCO-EB's extras, which pick JAX's CUDA build. Without one, JAX runs on
 # the CPU and the solver's GPU kernel fails to launch.
-cuda12 = ["disco-eb[cuda12]>=2.0.0"]
+cuda12 = ["disco-eb[cuda12]>=2.2.0"]
 # JAX's CUDA 13 build needs Python 3.11 or newer, so 3.10 needs `cuda12`.
-cuda13 = ["disco-eb[cuda13]>=2.0.0"]
+cuda13 = ["disco-eb[cuda13]>=2.2.0"]
 
 [project.urls]
 Documentation = "https://cosmo-sims.github.io/DISCO-CMB/"
@@ -80,11 +80,6 @@ constraint-dependencies = [
     "cuda-toolkit==13.2.1; python_version >= '3.11'",
 ]
 override-dependencies = ["numba>=0.61", "llvmlite>=0.44"]
-
-[tool.uv.sources]
-# DISCO-EB from the sibling checkout until a release carries the
-# model classes this package uses. Remove before releasing.
-disco-eb = { path = "../DISCO-EB", editable = true }
 
 [tool.semantic_release]
 # python-semantic-release (the `publish` workflow) reads the Conventional
