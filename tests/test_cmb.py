@@ -742,3 +742,24 @@ def test_sources_come_from_the_component_model():
             np.testing.assert_allclose(
                 np.asarray(out), np.asarray(channels[:, i, j]), rtol=1e-12
             )
+
+
+def test_massive_neutrinos_are_out_of_step_control():
+    """Every ``psi`` state has error weight zero, in the polarization weights and in :class:`~discocmb.Pipeline`'s."""
+
+    from discoeb import LCDM_MNU
+
+    from discocmb.sources import polarization_weights
+    from discocmb.spectra._pipeline import K_MAX_CMB, _error_weights
+
+    psi = [n for n in LCDM_MNU.state_names() if n.startswith("psi_")]
+    assert psi
+    # the CMB modes; above K_MAX_CMB the Pipeline's lensing modes weight
+    # every radiation state LENSING_RADIATION_WEIGHT
+    k = np.array([1.0e-4, 0.1, K_MAX_CMB])
+    for weights in (polarization_weights(LCDM_MNU), _error_weights(LCDM_MNU)):
+        for name in psi:
+            w = weights[name]
+            assert not np.any(w(k) if callable(w) else w)
+        # the photon quadrupole keeps its low-k weight
+        assert np.all(weights["F_2"](k[:2]) > 1.0)

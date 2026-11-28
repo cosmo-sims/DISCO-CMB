@@ -144,12 +144,10 @@ function returns (`unlensed_spectra`, `k_grid`), a verb only for a solve
      `N_eff`)
    - The CMB solves pass `polarization_weights(model)` -- weights by
      state name -- to `solve_eb`: the
-     photon quadrupole, `E_2` and the massive-neutrino monopole, dipole and
-     quadrupole of every momentum bin weighted by `clip(1/k, 1, 1e4)` in
+     photon quadrupole and `E_2` weighted by `clip(1/k, 1, 1e4)` in
      the error norm. At low k those moments are below the scalar
      `atol = 1e-4`, and without the weights the low multipoles of EE and TE
-     are 10 to 40 percent low (a 0.3 eV neutrino's EE at l = 2 another 2
-     percent); the weights slow only the low-k trajectories, which are not the
+     are 10 to 40 percent low. The weights slow only the low-k trajectories, which are not the
      launch's critical path, so a batch of 128 costs 10 percent more than
      unweighted (0.64 s against 0.58 s). The weight was `clip(0.1/k, 1, 1000)`
      until 2026-11-03, at no cost, but left EE at l = 2 1.2 percent low
@@ -158,6 +156,16 @@ function returns (`unlensed_spectra`, `k_grid`), a verb only for a solve
      lensing correction, where lensing adds 160 percent. Scalar
      `rtol = atol = 1e-5` reaches the same accuracy at 1.8x the cost, a
      scalar `atol = 1e-8` at 6x
+   - Every massive-neutrino state `psi` gets weight zero (2026-11-28; until
+     then `psi_q_0..2` had the polarization weight and `Pipeline`'s
+     radiation wrapper gave the rest one). DISCO-EB declares the same zero,
+     and naming it here keeps it with `disco-eb` 2.2.0 and under the
+     wrapper. On 32 `LCDM_MNU` cosmologies (`m_nu` 0.03 to 0.3 eV) the
+     `Pipeline` batch went 122 to 69 ms, unlensed and lensed TT, EE and TE
+     moved by 4e-4 at most and `C_l^pp` by 3e-5. Against CLASS at 0.3 and
+     0.06 eV, with and without reionization (`z_re` 6.2 and 9.1), every
+     error stayed where it was, EE at l = 2 included. The 2 percent loss of
+     EE at l = 2 without the weight, measured before, no longer appears
 
 2. **grids/** - Adaptive k and tau grids, shaped by a fiducial cosmology
    - The grid summary (`tau_star`, `r_s`, `k_D`, ...) reads the opacity and

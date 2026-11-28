@@ -80,10 +80,13 @@ def polarization_weights(model) -> dict:
     RTX 4070 SUPER), and EE matches CLASS to 0.35 percent from ``l = 2``. A
     scalar tolerance of 1e-5 reaches the same accuracy at 1.8 times the cost.
 
-    The massive-neutrino monopole, dipole and quadrupole of each momentum bin
-    (``psi_q_0`` to ``psi_q_2``) get the same weight. They are just as small
-    at low ``k`` and feed the shear that drives the photon quadrupole. Without
-    the weight a 0.3 eV neutrino leaves EE at ``l = 2`` 2 percent low.
+    The massive-neutrino bins ``psi`` get weight zero, which takes them out
+    of step-size control. They stream freely to today, and resolving them
+    cost a massive-neutrino batch most of its steps. With the photon
+    quadrupole and ``E_2`` weighted, the spectra and the low-``l`` EE with
+    reionization stay as close to CLASS without them. DISCO-EB declares
+    the same zero, and naming it here keeps it under :class:`~discocmb.Pipeline`'s
+    radiation weights and with a DISCO-EB that does not.
 
     The keys are the model's state names (:func:`discoeb.state_names`),
     the form :func:`discoeb.solve_eb` takes as ``error_weights``.
@@ -94,8 +97,6 @@ def polarization_weights(model) -> dict:
             POLARIZATION_WEIGHT_K / np.asarray(k), 1.0, POLARIZATION_WEIGHT_MAX
         )
 
-    names = eb.state_names(model)
-    weighted = ["F_2", "E_0"] + [
-        n for n in names if n.startswith("psi_") and int(n.rsplit("_", 1)[1]) < 3
-    ]
-    return {n: weight for n in weighted}
+    weights: dict = {"F_2": weight, "E_0": weight}
+    weights.update((n, 0.0) for n in eb.state_names(model) if n.startswith("psi_"))
+    return weights
