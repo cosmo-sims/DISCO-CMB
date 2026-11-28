@@ -1,15 +1,16 @@
 """The unlensed TT, TE and EE power spectra against CLASS, and the time of their batched solve.
 
-The end-to-end spectra -- perturbation solve on modax's Rodas5P kernel over the
-CMB wave modes with the sources evaluated in-kernel by the save hook, then the
-batched line-of-sight projection and the ``C_l`` quadrature -- are run for the
-same cosmologies as ``test_matter_power_spectrum_matches_class`` (one, and a
-batch of 128 nearby flat LCDM models) and each is checked against its own
-CLASS reference, run with CLASS's own recfast and no reionization (the
-cosmologies here have ``z_re = 0``; ``tests/test_reionization.py`` checks
-the spectra with reionization). TT is gated at :data:`DL_GATE`, EE and TE at
-:data:`POL_GATE`; TE crosses zero, so its error is measured against ``sqrt(TT
-EE)`` everywhere and relative to TE itself where the two are well correlated.
+The tests run the end-to-end spectra for the same cosmologies as
+``test_matter_power_spectrum_matches_class`` (one, and a batch of 128 nearby
+flat LCDM models): the perturbation solve on modax's Rodas5P kernel over the
+CMB wave modes, with the save hook evaluating the sources in the kernel, then
+the batched line-of-sight projection and the ``C_l`` quadrature. Each
+cosmology meets its own CLASS reference, run with CLASS's recfast and no
+reionization. The cosmologies here have ``z_re = 0``, and
+``tests/test_reionization.py`` checks the spectra with reionization. TT must
+lie within :data:`DL_GATE`, EE and TE within :data:`POL_GATE`. TE crosses
+zero, so its error counts against ``sqrt(TT EE)`` everywhere and against TE
+itself where the two are well correlated.
 
 One internal check backs that up: the matrix-product projection must reproduce
 the analytic transfer functions of a delta-like source, ``Theta_l(k) = j_l(k
@@ -17,11 +18,11 @@ chi_rec) + j_l''(k chi_rec)`` from the temperature rows and ``sqrt((l+2)!/(l-2)!
 j_l / x^2`` from the E-mode row, which pins the Bessel tables, their derivative
 recurrences and the ``tau`` quadrature independently of any cosmology.
 
-The benchmark times one call of :func:`compute_cl_power_spectrum_batch` at
-both batch sizes on a *fresh* batch: the warm-up round runs a distinct batch of
+The benchmark times one call of :func:`cmb_power_spectra` at
+both batch sizes on a *fresh* batch. The warm-up round runs a distinct batch of
 the same shape, so the timed round finds the kernels and JAX programs compiled
-but nothing of its own cosmologies cached, and pays what an iteration of an
-inference loop pays -- the RECFAST thermodynamics, the device tables, the
+but nothing of its own cosmologies cached. It pays what an iteration of an
+inference loop pays: the RECFAST thermodynamics, the device tables, the
 perturbation solve and the projection. It waits for the device: the call
 returns JAX arrays as soon as the launches are queued, so the wall time of the
 call alone would be the host's dispatch, not the solve.
@@ -34,9 +35,9 @@ the end, and holds them to four times one fresh batch, with modax's
 kernel-build counter checked to be unchanged.
 
 The derivatives of the three spectra with respect to the five background
-densities (:func:`cl_power_spectrum_jax`, the CMB counterpart of
-``matter_power_spectrum_jax``) are checked against central differences and timed
-in both layouts of the sensitivity system, as ``test_matter_power_spectrum_derivatives``
+densities (:func:`cmb_power_spectra` with ``inputs``, the CMB counterpart of
+``matter_power_spectrum_jax``) meet central differences and a timing in both
+layouts of the sensitivity system, as ``test_matter_power_spectrum_derivatives``
 does for ``P(k)``.
 """
 
@@ -106,7 +107,7 @@ CL_DERIV_GATE = 3.0e-2
 # so the step is 1e-2.
 FD_STEP = 1.0e-2
 CONVERGED = {"rtol": 1.0e-6, "atol": 1.0e-6, "max_steps": 200_000}
-"""The solver settings of the converged central differences the sensitivities are checked against."""
+"""The solver settings of the converged central differences that the sensitivities meet."""
 
 # A central difference is only checked where the change it measures,
 # ``2 step |dD_l/d(density)|``, exceeds this fraction of ``D_l``: a hundred
@@ -137,7 +138,7 @@ def _class_massive_neutrinos(param):
     DISCO-EB's massive species have exactly ``T_nu = (4/11)^(1/3) T_cmb`` (its
     ``omega_nu_flavour`` and ``amnu``), so CLASS gets that ``T_ncdm`` rather
     than its default 0.71611, which folds the 3.046 correction into the
-    temperature; ``N_eff`` is the massless count in both codes.
+    temperature. ``N_eff`` is the massless count in both codes.
     """
 
     if not param.get("N_mnu", 0):
@@ -193,8 +194,8 @@ def _class_unlensed(param, ells):
 def _assert_matches_class(dl_ours, dl_class, ells, who=lambda i: f"cosmology {i}"):
     """Gate a batch's ``D_ell`` (a ``Spectra`` of ``(n_c, n_ell)``) against its CLASS references.
 
-    ``dl_class`` is one :func:`_class_unlensed` dict per cosmology; ``who``
-    names cosmology ``i`` in the failure message.
+    ``dl_class`` is one :func:`_class_unlensed` dict per cosmology, and
+    ``who`` names cosmology ``i`` in the failure message.
     """
 
     tt_c, te_c, ee_c = (
@@ -225,16 +226,16 @@ def _spectrum_kwargs(batch, n_k_fine=1500):
 
     ``batch`` is a list of DISCO-EB cosmologies of one model.
 
-    Built once and passed as ``grids``, as an inference loop would: the
-    projection operator is then shared by every batch, each resampled from
-    its own conformal times onto the fiducial's distances.
+    The tests build them once and pass them as ``grids``, as an inference
+    loop would: every batch then shares the projection operator, each
+    resampled from its own conformal times onto the fiducial's distances.
     """
 
-    from discocmb.grids import cmb_grids, cmb_k_grid
+    from discocmb.grids import Grids, k_grid
 
-    k_values = cmb_k_grid(batch[0], n=CMB_N_K, mode="ode", k_min=1.0e-5, k_max=0.5)
+    k_values = k_grid(batch[0], n=CMB_N_K, mode="ode", k_min=1.0e-5, k_max=0.5)
     return {
-        "grids": cmb_grids(
+        "grids": Grids.from_fiducial(
             batch[0],
             k_values=k_values,
             ells=TT_ELLS,
@@ -252,9 +253,9 @@ def test_projection_reproduces_the_bessel_transfer_of_a_delta_source():
 
     from discocmb.sources import SOURCE_CHANNELS
     from discocmb.transfer import (
+        project,
         projection_operator,
         resample_stencil,
-        theta_ell_batch,
     )
 
     tau0, tau_rec, width = 300.0, 100.0, 0.05
@@ -276,16 +277,16 @@ def test_projection_reproduces_the_bessel_transfer_of_a_delta_source():
     )
     # sampled at the grid's own times: the resampling is the identity
     idx, w = resample_stencil(jnp.asarray(tau)[None], jnp.asarray(tau), tau[-1])
-    from discocmb.transfer import shift_onto_chi
+    from discocmb.transfer import resample
 
     np.testing.assert_allclose(
-        np.asarray(shift_onto_chi(jnp.asarray(gaussian)[None], idx, w))[0],
+        np.asarray(resample(jnp.asarray(gaussian)[None], idx, w))[0],
         gaussian,
         rtol=1e-12,
         atol=1e-300,
     )
     band = jnp.ones((1, len(ells), len(k)), dtype=bool)
-    theta, theta_e = theta_ell_batch(
+    theta, theta_e = project(
         jnp.asarray(channels),
         jnp.asarray(tau)[None],
         idx,
@@ -322,7 +323,7 @@ def test_power_spectra_match_class(n_cosmologies, benchmark):
     import jax
     from discoeb import LCDM
 
-    from discocmb.main import compute_cl_power_spectrum_batch
+    from discocmb import cmb_power_spectra
 
     cosmologies = _perturbed_cosmologies(n_cosmologies)
     kwargs = _spectrum_kwargs(cosmologies_of(LCDM, cosmologies))
@@ -338,7 +339,7 @@ def test_power_spectra_match_class(n_cosmologies, benchmark):
     def spectrum():
         ran.append(next(rounds))
         return jax.block_until_ready(
-            compute_cl_power_spectrum_batch(cosmologies_of(LCDM, ran[-1]), **kwargs)
+            cmb_power_spectra(cosmologies_of(LCDM, ran[-1]), **kwargs)
         )
 
     _, _, dl_ours = benchmark.pedantic(
@@ -360,8 +361,8 @@ MASSIVE_NEUTRINO_COSMOLOGY = {
 """The reference cosmology with one 0.3 eV neutrino: DISCO-EB's LCDM_MNU (nvar 98).
 
 Heavy enough (non-relativistic at z ~ 570) to move the unlensed TT by several
-percent, so that matching CLASS within the gate is a check on the neutrino
-hierarchy; a 0.06 eV neutrino moves it by 0.8 percent at most.
+percent, so that matching CLASS within the gate checks the neutrino
+hierarchy. A 0.06 eV neutrino moves it by 0.8 percent at most.
 """
 
 MASSIVE_DL_GATE = 1.0e-2
@@ -375,18 +376,18 @@ def test_power_spectra_match_class_with_massive_neutrinos():
     The massive-neutrino bins enter the sources through the model's sums
     (``delta_rho``, ``momentum`` and the shear ``stress``) and the thermal history's
     ``rhonu`` reaches the hook through the shared tables, so this is the gate
-    on the general source path; the flat massless case is
-    :func:`test_power_spectra_match_class`.
+    on the general source path. :func:`test_power_spectra_match_class` covers
+    the flat massless case.
     """
 
     import jax
     from discoeb import LCDM_MNU
 
-    from discocmb.main import compute_cl_power_spectrum_batch
+    from discocmb import cmb_power_spectra
 
     cosmologies = [MASSIVE_NEUTRINO_COSMOLOGY]
     _, _, dl_ours = jax.block_until_ready(
-        compute_cl_power_spectrum_batch(
+        cmb_power_spectra(
             cosmologies_of(LCDM_MNU, cosmologies),
             **_spectrum_kwargs(cosmologies_of(LCDM_MNU, cosmologies)),
         )
@@ -434,23 +435,23 @@ def test_power_spectra_successive_batches(benchmark):
     primes the JAX programs of the batched thermodynamics solve. A second fresh
     batch, run alone and waited on, is the single-batch reference: its cost is
     the thermodynamics solve, the host table work, the table copy, the launch
-    and the projection -- everything an iteration pays. Four more fresh batches
-    are then issued back to back and waited on once; they must take no longer
-    than four references (within :data:`SUCCESSIVE_TOLERANCE`), and modax must
-    have built no kernel since the warm-up. The copy into the slot waits for
+    and the projection, everything an iteration pays. The test then issues
+    four more fresh batches back to back and waits on them once. They must
+    take no longer than four references (within :data:`SUCCESSIVE_TOLERANCE`),
+    and modax must have built no kernel since the warm-up. The copy into the slot waits for
     the device, so the four run strictly in sequence, which is what the loop
     does anyway: the sampler needs one batch's spectra before it proposes the
     next.
 
     Re-running the four afterwards (the benchmark's round, with every host
-    table cached) must reproduce the fresh run's spectra -- the slots are
-    reloaded batch by batch -- and a few cosmologies of each batch are gated
-    against CLASS as in the single-batch test.
+    table cached) must reproduce the fresh run's spectra, since the slots
+    reload batch by batch, and a few cosmologies of each batch must match
+    CLASS as in the single-batch test.
     """
 
     import jax
 
-    from discocmb.main import compute_cl_power_spectrum_batch
+    from discocmb import cmb_power_spectra
 
     warm, reference, *batches = _successive_batches(
         2 + SUCCESSIVE_BATCHES, SUCCESSIVE_BATCH_SIZE
@@ -461,16 +462,14 @@ def test_power_spectra_successive_batches(benchmark):
 
     def alone(cosmologies):
         return jax.block_until_ready(
-            compute_cl_power_spectrum_batch(cosmologies_of(LCDM, cosmologies), **kwargs)
+            cmb_power_spectra(cosmologies_of(LCDM, cosmologies), **kwargs)
         )
 
     def successive():
         # Every batch is dispatched before any is waited for.
         return jax.block_until_ready(
             [
-                compute_cl_power_spectrum_batch(
-                    cosmologies_of(LCDM, cosmologies), **kwargs
-                )
+                cmb_power_spectra(cosmologies_of(LCDM, cosmologies), **kwargs)
                 for cosmologies in batches
             ]
         )
@@ -527,34 +526,35 @@ def test_power_spectra_derivatives(benchmark):
     function, and the gradient against the summed forward derivatives (five
     directions in one launch against one launch each).
 
-    The error is measured against the largest ``|dD_l/d(density)|`` of each
+    The error counts against the largest ``|dD_l/d(density)|`` of each
     spectrum over the multipoles, not multipole by multipole: ``dD_l/domega_b`` changes sign across
     the acoustic peaks (it passes through zero near ``l ~ 100``) and its sum
     over these multipoles cancels threefold, so neither a relative error at a
     single ``l`` nor the summed derivative of the ``P(k)`` test is
-    well-conditioned here. The sensitivity at the default rtol = atol = 1e-4
-    is checked against a converged central difference (:data:`CONVERGED`,
+    well-conditioned here. The test compares the sensitivity at the default
+    rtol = atol = 1e-4 with a converged central difference (:data:`CONVERGED`,
     step :data:`FD_STEP`), within 1.3e-3 of that scale for every density. A
     central difference at the default tolerance is no reference: the solve's
     own error, a few 1e-5 of D_l and different on the two sides of a 1e-3
     step, is 1-5 percent of the derivative's scale (the recombination block
-    steps on its own, at the tolerance it is given; the joint one-block solve
+    steps on its own, at the tolerance it is given, and the joint one-block solve
     over-resolved the hierarchy and with it the noise). The projection runs in
     float64, since its float32 rounding (2.6e-4 in ``D_l``) would swamp any
     finite difference. The spectra are those of
     ``test_power_spectra_match_class`` (same modes, saves and multipoles).
     Entries whose central difference is below the noise floor
-    (:data:`FD_RESOLVABLE`) are not compared: the dark-energy density changes
-    the polarization spectra, which have no late-time source here, by no more
-    than the solve's noise at the step; the sensitivity rule for those spectra
-    is validated by the other four densities.
+    (:data:`FD_RESOLVABLE`) stay out of the comparison. The dark-energy
+    density changes the polarization spectra, which have no late-time source
+    here, by no more than the solve's noise at the step, and the other four
+    densities validate the sensitivity rule for those spectra.
     """
 
     import jax
     import jax.numpy as jnp
     from discoeb import LCDM, solve_inputs
 
-    from discocmb.main import DERIVATIVE_N_K_FINE, cl_power_spectrum_jax
+    from discocmb import cmb_power_spectra
+    from discocmb.spectra import DERIVATIVE_N_K_FINE
 
     cosmology = _perturbed_cosmologies(1)[0]
     # The fine k grid of a derivative: at the spectra's 1500 modes the
@@ -568,10 +568,13 @@ def test_power_spectra_derivatives(benchmark):
     assert densities.shape == (len(DENSITY_NAMES),)
 
     def spectrum(d, **tolerances):
-        _, _, dl = cl_power_spectrum_jax(
-            cosmologies_of(LCDM, cosmology), d, **tolerances, **kwargs
+        _, _, dl = cmb_power_spectra(
+            cosmologies_of(LCDM, cosmology),
+            inputs=dict(zip(DENSITY_NAMES, d)),
+            **tolerances,
+            **kwargs,
         )
-        return jnp.stack(dl)  # (3, n_ell): TT, TE, EE
+        return jnp.stack(dl)[:, 0]  # (3, n_ell): TT, TE, EE
 
     def summed_spectrum(d):
         total = jnp.sum(spectrum(d))
@@ -690,9 +693,9 @@ def test_sources_come_from_the_component_model():
     from discoeb.models._model import _batch_of
     from discoeb.solver._kernel import _columns, _pack, parameter_layout
 
-    from discocmb.sources import source_model
+    from discocmb.sources import cmb_model
 
-    model = source_model(LCDM)
+    model = cmb_model(LCDM)
     rng = np.random.default_rng(3)
     n_k, n_tau = 4, 5
     y = rng.normal(size=(n_k, n_tau, model.nvar))

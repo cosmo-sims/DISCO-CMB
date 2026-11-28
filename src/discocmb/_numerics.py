@@ -1,15 +1,67 @@
-"""A natural cubic spline, batched over the columns of ``y``.
+"""Numerics shared by the stages: a cached builder, trapezoid weights and a cubic spline.
 
-Moved from DISCO-EB, which no longer uses it.
+:class:`Spline` is a natural cubic spline batched over the columns of ``y``,
+moved from DISCO-EB, which no longer uses it. :func:`curvature_band` gives
+its second-derivative operator as a band.
 """
+
+from __future__ import annotations
+
+import functools
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 from jax.tree_util import register_pytree_node_class
+
+CACHE_SIZE = 8
+"""Number of grid sets whose projection operators and lensing tables stay cached."""
+
+
+def array_cache(function):
+    """Wrap ``function`` in a :func:`functools.lru_cache` of :data:`CACHE_SIZE` that accepts NumPy arrays.
+
+    The key uses each array's dtype, shape and contents, and ``function``
+    receives read-only copies. Other arguments must be hashable. The
+    wrapper's ``cache_clear`` empties the cache.
+    """
+
+    def key(value):
+        if isinstance(value, np.ndarray):
+            return (np.ndarray, value.dtype.str, value.shape, value.tobytes())
+        return value
+
+    def unkey(value):
+        if isinstance(value, tuple) and len(value) == 4 and value[0] is np.ndarray:
+            _, dtype, shape, data = value
+            return np.frombuffer(data, dtype=dtype).reshape(shape)
+        return value
+
+    @functools.lru_cache(maxsize=CACHE_SIZE)
+    def cached(*keys):
+        return function(*(unkey(k) for k in keys))
+
+    @functools.wraps(function)
+    def wrapper(*args):
+        return cached(*(key(a) for a in args))
+
+    wrapper.cache_clear = cached.cache_clear  # ty: ignore[missing-attribute]
+    return wrapper
+
+
+def trapezoid_weights(x, xp=np):
+    """Return trapezoid weights ``w`` on ``x``, so that ``int f ~ sum_j w_j f(x_j)``.
+
+    ``xp`` is ``np`` on the host or ``jnp`` under ``jit``. The weights stay
+    positive whichever way ``x`` runs.
+    """
+
+    half = 0.5 * xp.abs(xp.diff(x))
+    return xp.pad(half, (0, 1)) + xp.pad(half, (1, 0))
 
 
 @register_pytree_node_class
-class spline_interpolation:
+class Spline:
     def __init__(
         self,
         xin: jnp.ndarray,
@@ -149,3 +201,44 @@ class spline_interpolation:
             + ((A**3 - A) * Sidx + (B**3 - B) * Sidxp1) * (h_local**2) / 6.0
         )
         return y_new
+
+
+def curvature_band(knots, tolerance: float = 1.0e-7) -> np.ndarray:
+    """Return the natural cubic spline's second derivatives at ``knots`` as a band ``(2b + 1, n)``.
+
+    Row ``d`` holds ``C[j, j + d - b]``, where ``C`` maps a series at the
+    knots to its spline's second derivatives there. ``C`` is dense, but its
+    entries fall off geometrically away from the diagonal, so the band ``b``
+    past which no row drops more than ``tolerance`` of its largest entry
+    reproduces it to single precision, at ``2b + 1`` products an entry in
+    place of ``n``. :func:`banded` applies it.
+    """
+
+    n = len(knots)
+    full = np.asarray(Spline(jnp.asarray(knots), jnp.eye(n))._S_full_)
+    distance = np.abs(np.subtract.outer(np.arange(n), np.arange(n)))
+    largest = np.maximum(np.abs(full).max(axis=1), np.finfo(np.float64).tiny)
+    b = next(
+        b
+        for b in range(n)
+        if np.all(
+            np.where(distance > b, np.abs(full), 0.0).sum(axis=1) <= tolerance * largest
+        )
+    )
+    band = np.zeros((2 * b + 1, n))
+    for d in range(-b, b + 1):
+        rows = np.arange(max(0, -d), min(n, n - d))
+        band[d + b, rows] = full[rows, rows + d]
+    return band
+
+
+def banded(band, y):
+    """Return ``C y`` along the first axis of ``y``, for ``C`` given by its band (:func:`curvature_band`)."""
+
+    b, n = (band.shape[0] - 1) // 2, y.shape[0]
+    pad = jnp.pad(y, ((b, b),) + ((0, 0),) * (y.ndim - 1))
+    column = (n,) + (1,) * (y.ndim - 1)
+    out = band[0].reshape(column) * pad[:n]
+    for d in range(1, 2 * b + 1):
+        out = out + band[d].reshape(column) * pad[d : d + n]
+    return out

@@ -2,16 +2,17 @@
 
 The matter power spectrum part is ``matter_power_spectrum_batch.py``:
 ``solve_eb`` and ``matter_power_spectrum`` on 128 cosmologies at 128 wave
-numbers. The CMB part is ``compute_cl_power_spectrum_batch``: one GPU launch
+numbers. The CMB part is ``cmb_power_spectra``: one GPU launch
 integrates the perturbations of the same 128 cosmologies on 128 wave modes
 and records the line-of-sight sources at 1000 conformal times through a save
-hook, and the sources are then projected onto the unlensed scalar TT, TE and
-EE ``D_l`` at multipoles 2 to 2500. The CMB grids and projection operator are
-built once from a fiducial cosmology, as an inference loop would.
+hook, and the projection turns them into the unlensed scalar TT, TE and EE
+``D_l`` at multipoles 2 to 2500. The script builds the CMB grids and
+projection operator once from a fiducial cosmology, as an inference loop
+would.
 
-Each calculation's first call compiles its kernel from scratch and is timed on
-its own: the script points numba's cache at an empty temporary directory, so
-modax's kernel cache is neither read nor written. The second call of each uses
+Each calculation's first call compiles its kernel from scratch, with a timing
+of its own: the script points numba's cache at an empty temporary directory, so
+modax neither reads nor writes its kernel cache. The second call of each uses
 a batch of cosmologies not seen before.
 
 Run from the repository root with the project's environment::
@@ -61,8 +62,8 @@ from discoeb import (
     solve_eb,
 )
 
-from discocmb.grids import cmb_grids, cmb_k_grid
-from discocmb.main import compute_cl_power_spectrum_batch
+from discocmb import Grids, cmb_power_spectra
+from discocmb.grids import k_grid
 
 
 def cosmologies(n, offset):
@@ -122,14 +123,14 @@ pk, pk_run = timed(matter_power, k, fresh)
 # CMB: grids and projection operator from the fiducial, then the spectra.
 fiducial = cosmologies(3, offset=0.0)[1]  # the centre of the spread
 t0 = time.perf_counter()
-grids = cmb_grids(
+grids = Grids.from_fiducial(
     fiducial,
-    k_values=cmb_k_grid(fiducial, n=128),
+    k_values=k_grid(fiducial, n=128),
     n_save=1000,
 )
 grid_time = time.perf_counter() - t0
-_, cmb_compile = timed(compute_cl_power_spectrum_batch, first, grids=grids)
-(ells, _, dl), cmb_run = timed(compute_cl_power_spectrum_batch, fresh, grids=grids)
+_, cmb_compile = timed(cmb_power_spectra, first, grids=grids)
+(ells, _, dl), cmb_run = timed(cmb_power_spectra, fresh, grids=grids)
 
 n_cosmo, n_k = pk.shape
 print(f"P(k), {n_cosmo} cosmologies x {n_k} modes:")

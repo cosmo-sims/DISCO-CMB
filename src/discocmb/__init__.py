@@ -1,37 +1,28 @@
 """DISCO-CMB: CMB angular power spectra from DISCO-EB's Einstein-Boltzmann solve.
 
-The computation has four steps, one module each, and :mod:`discocmb.main`
-chains them:
+The computation has four stages, one subpackage each:
 
 1. :mod:`discocmb.sources`: the line-of-sight sources, which DISCO-EB's
    kernel evaluates at every save time.
-2. :mod:`discocmb.transfer`: line-of-sight integration into the temperature
-   and E-mode transfer functions.
-3. :mod:`discocmb.spectra`: the unlensed TT, TE and EE spectra.
-4. :mod:`discocmb.lensing`: the lensing potential and the lensed spectra.
+2. :mod:`discocmb.transfer`: line-of-sight integration into the
+   temperature, E-mode and lensing potential transfer functions.
+3. :mod:`discocmb.spectra`: the unlensed TT, TE, EE and lensing potential
+   spectra, and the pipelines that run every stage.
+4. :mod:`discocmb.lensing`: the lensed spectra.
 
-:mod:`discocmb.grids` builds the grids the steps share. The package talks to
-DISCO-EB only through :mod:`discoeb`.
+:mod:`discocmb.grids` builds the grids the stages share. The package talks
+to DISCO-EB only through :mod:`discoeb`.
 """
 
-from .grids import CMBGrids, cmb_grids, cmb_k_grid
-from .lensing import cl_on_every_ell, lensed_spectra, lensing_tables
-from .main import (
-    cl_power_spectrum_jax,
-    compute_cl_power_spectrum_batch,
-    compute_transfer_batch,
-)
-from .spectra import Spectra
+from .grids import Grids
+from .lensing import lensed_spectra, lensing_tables
+from .spectra import Pipeline, Spectra, cmb_power_spectra
 
 __all__ = [
-    "CMBGrids",
+    "Grids",
+    "Pipeline",
     "Spectra",
-    "cl_on_every_ell",
-    "cl_power_spectrum_jax",
-    "cmb_grids",
-    "cmb_k_grid",
-    "compute_cl_power_spectrum_batch",
-    "compute_transfer_batch",
+    "cmb_power_spectra",
     "lensed_spectra",
     "lensing_tables",
 ]

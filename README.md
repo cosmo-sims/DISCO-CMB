@@ -34,7 +34,7 @@ site does not repeat them.
 
 <!-- start:overview -->
 
-DISCO-CMB computes CMB angular power spectra for **batches of cosmologies on the GPU**. It builds on the Einstein-Boltzmann solver of [DISCO-EB](https://github.com/cosmo-sims/DISCO-EB) and adds line-of-sight integration, the unlensed TT, TE and EE spectra, the lensing potential and the lensed TT, TE, EE and BB spectra.
+DISCO-CMB computes CMB angular power spectra for batches of cosmologies on the GPU. It builds on the Einstein-Boltzmann solver of [DISCO-EB](https://github.com/cosmo-sims/DISCO-EB) and adds line-of-sight integration, the unlensed TT, TE and EE spectra, the lensing potential and the lensed TT, TE, EE and BB spectra.
 
 A single GPU launch evolves every wave mode of every cosmology in a batch, with the line-of-sight sources evaluated inside the solver's kernel. The unlensed TT spectrum agrees with CLASS to 0.25 percent for multipoles 2 to 1200, and JAX can differentiate the spectra with respect to the cosmological parameters.
 
@@ -63,7 +63,7 @@ This example computes the unlensed spectra of three flat LCDM cosmologies that d
 
 ```python
 from discoeb import LCDM
-from discocmb import cmb_grids, compute_cl_power_spectrum_batch
+from discocmb import Grids, cmb_power_spectra
 
 planck = LCDM.from_density_parameters(
     Omega_m=0.3144,
@@ -77,8 +77,8 @@ planck = LCDM.from_density_parameters(
 )
 batch = [planck.replace(n_s=n_s) for n_s in (0.95, 0.966, 0.98)]
 
-grids = cmb_grids(planck)
-ells, cl, dl = compute_cl_power_spectrum_batch(batch, grids=grids)
+grids = Grids.from_fiducial(planck)
+ells, cl, dl = cmb_power_spectra(batch, grids=grids)
 dl.tt  # (3, n_ell) in muK^2
 ```
 
