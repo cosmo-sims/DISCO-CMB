@@ -25,7 +25,7 @@ $\ell(\ell+1)C_\ell/2\pi$ in $\mu\mathrm{K}^2$. Pass `lensing_potential_ells`
 to get the lensing potential as a fourth result, and `lensed_spectra` lenses
 the spectra.
 
-## Where to go next?
+## Further reading
 
 ::::{grid} 1 2 2 2
 :gutter: 3
@@ -41,7 +41,7 @@ The four steps from the Einstein-Boltzmann solve to the lensed spectra.
 :link: api/reference
 :link-type: doc
 
-Every module, function and class.
+The public API and the building blocks of each stage.
 :::
 
 ::::

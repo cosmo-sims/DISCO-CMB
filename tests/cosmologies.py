@@ -1,7 +1,7 @@
 """The cosmologies the tests share, as DISCO-EB's ``tests/test_perturbations.py`` defines them.
 
-Kept identical to DISCO-EB's so the CMB spectra here are checked on the same
-batches as its matter power spectrum.
+Keep them identical to DISCO-EB's, so that the CMB tests here check the same
+batches as its matter power spectrum tests.
 """
 
 import time
@@ -34,7 +34,7 @@ BATCH_SIZE_CASES = [pytest.param(1, id="N1"), pytest.param(128, id="N128")]
 def cosmologies_of(model, params):
     """The DISCO-EB cosmologies of parameter dictionaries: one for a dictionary, a list for a list.
 
-    A dictionary in ``Omega_m``, ``Omega_b`` and ``H_0`` is converted to the
+    A dictionary in ``Omega_m``, ``Omega_b`` and ``H_0`` goes through the
     model's physical densities first.
     """
 
@@ -77,7 +77,7 @@ def _successive_batches(n_batches, n_cosmologies):
     """``n_batches`` batches of ``n_cosmologies`` distinct nearby cosmologies.
 
     The ``n_batches * n_cosmologies`` cosmologies of :func:`_perturbed_cosmologies`
-    dealt out in turn, so every batch spans the whole parameter range the
+    dealt out in turn, so every batch spans the full parameter range the
     single-batch tests' 128 do and takes comparable solver steps. The pattern
     of an inference loop: batch after batch of fresh parameters, all of one
     shape.

@@ -1,6 +1,6 @@
 # Development
 
-If you wish to contribute to DISCO-CMB, please follow these instructions.
+To work on DISCO-CMB, set up the repository as follows.
 
 ```{include} ../README.md
 :start-after: <!-- start:development -->
