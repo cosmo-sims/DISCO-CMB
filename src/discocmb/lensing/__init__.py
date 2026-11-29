@@ -2,7 +2,8 @@
 
 This stage lenses the spectra. The lensing potential spectrum it needs
 comes from two earlier stages, its transfer function from
-:mod:`discocmb.transfer` and its spectrum from :mod:`discocmb.spectra`.
+:mod:`discocmb.transfer` and its spectrum from :mod:`discocmb.spectra`,
+and the Wigner tables from :mod:`discocmb.grids`.
 
 1. **Lensing potential spectrum** ``C_l^{psi psi}``, from the Weyl potential
    the kernel saves (the fourth source channel of :mod:`discocmb.sources`).
@@ -13,10 +14,10 @@ comes from two earlier stages, its transfer function from
 
    so ``Theta_l^psi(k) = -2 int dchi W(chi) phi_W(k, tau_0 - chi) j_l(k chi)``
    and ``C_l^{psi psi} = 4 pi int dln k P_R(k) |Theta_l^psi(k)|^2``, with the
-   normalization of :func:`discocmb.spectra.cl_integral`. The kernel is
+   normalization of :func:`discocmb.cmb_power_spectrum`. The kernel is
    broad in ``chi``, so the transfer function is smooth in ``k``. The solved
    modes suffice for the quadrature, and the projection is a small matrix
-   product per cosmology (:func:`~discocmb.transfer.exact_lensing_operator`,
+   product per cosmology (:func:`~discocmb.grids.exact_lensing_operator`,
    :func:`~discocmb.transfer.lensing_transfer`).
 
 2. **Lensed spectra**, by the full-sky correlation-function method of
@@ -37,10 +38,9 @@ comes from two earlier stages, its transfer function from
    quadrature in ``cos(beta)`` transforms them back: ``C~_l^TT = 2 pi int xi
    d^l_00``, ``C~_l^TE = 2 pi int xi_X d^l_20``, ``C~_l^EE +- C~_l^BB = 2 pi
    int xi_+- d^l_{2 +-2}``. The d-functions depend only on ``l_max`` and the
-   node count, so :func:`lensing_tables` builds them once.
-   :func:`lensed_spectra` then needs a few dozen matrix products per
-   cosmology. It sums over every multipole, and :func:`every_ell`
-   splines the sampled spectra onto them.
+   node count, so :func:`~discocmb.grids.lensing_tables` builds them once,
+   into the grid. :func:`lensed_spectra` then needs a few dozen matrix
+   products per cosmology.
 
    Only the lensing correction goes through the quadrature. The unlensed
    correlation function is each sum above with ``F_l = 1`` and no ``c_l``
@@ -49,23 +49,15 @@ comes from two earlier stages, its transfer function from
    ``C~_l = C_l + 2 pi int (xi_lensed - xi_unlensed) d^l``,
 
    with ``F_l - 1`` in the leading term of each difference. The difference
-   decays with angle: :func:`lensing_tables` drops the nodes beyond
-   ``beta_max`` (``pi / 8`` by default) and tapers the weights to zero
-   before it, which leaves the spectra within 2e-5 of the full range for an
-   eighth of the nodes. The
+   decays with angle: :func:`~discocmb.grids.lensing_tables` drops the nodes
+   beyond ``beta_max`` (``pi / 16`` in the grid) and tapers the weights to
+   zero before it, which leaves the spectra within 5e-5 of the full range
+   for a sixteenth of the nodes. The
    large low-``l`` power also stays out of the single-precision sums, whose
    rounding it would otherwise spread over the damping tail (4e-3 of TT at
    ``l = 2500``).
 """
 
-from ._lensed import LensedSpectra, every_ell, lensed_spectra
-from ._tables import D_TABLES, LensingTables, lensing_tables
+from ._lensed import LensedSpectra, lens, lensed_spectra
 
-__all__ = [
-    "D_TABLES",
-    "LensedSpectra",
-    "LensingTables",
-    "every_ell",
-    "lensed_spectra",
-    "lensing_tables",
-]
+__all__ = ["LensedSpectra", "lens", "lensed_spectra"]

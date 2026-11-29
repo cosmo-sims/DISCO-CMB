@@ -2,7 +2,8 @@
 
 :class:`Spline` is a natural cubic spline batched over the columns of ``y``,
 moved from DISCO-EB, which no longer uses it. :func:`curvature_band` gives
-its second-derivative operator as a band.
+its second-derivative operator as a band, and :func:`every_ell` splines
+sampled spectra onto every multipole.
 """
 
 from __future__ import annotations
@@ -14,8 +15,8 @@ import jax.numpy as jnp
 import numpy as np
 from jax.tree_util import register_pytree_node_class
 
-CACHE_SIZE = 8
-"""Number of grid sets whose projection operators and lensing tables stay cached."""
+CACHE_SIZE = 2
+"""Number of argument sets whose results an :func:`array_cache` keeps."""
 
 
 def array_cache(function):
@@ -242,3 +243,32 @@ def banded(band, y):
     for d in range(1, 2 * b + 1):
         out = out + band[d].reshape(column) * pad[d : d + n]
     return out
+
+
+def every_ell(ells, cl, lmax: int, power: int = 1):
+    """Return ``C_l`` at every ``l = 0..lmax``, ``(n_c, lmax + 1)``, from samples ``(n_c, n_ell)`` at sorted ``ells``.
+
+    The projection computes a few dozen multipoles and the lensing sums need
+    every one. This fits a natural cubic spline in ``ln l`` to ``[l(l+1)]^power
+    C_l``, which is nearly flat for ``power = 1`` (CMB spectra) and ``power =
+    2`` (lensing potential). The result is zero below ``ells[0]``, and
+    ``ells[-1]`` must reach ``lmax``. Gaps where the spectrum curves sharply
+    cost accuracy. Sampling TT at ``l = 2, 4`` misses ``l = 3`` by 5e-3, so
+    sample every multipole there. The spline passes through the samples, so
+    the values at ``ells`` are the samples themselves.
+    """
+
+    ells = np.asarray(ells, dtype=np.float64)
+    if ells[-1] < lmax:
+        raise ValueError(f"samples end at l = {ells[-1]:.0f}, below lmax = {lmax}")
+    ell = np.arange(lmax + 1, dtype=np.float64)
+    inside = ell >= ells[0]
+    weight = (ells * (ells + 1.0)) ** power
+    spline = Spline(
+        jnp.log(jnp.asarray(ells)), (jnp.asarray(cl, dtype=jnp.float64) * weight).T
+    )
+    values = spline.evaluate(
+        jnp.log(jnp.asarray(np.where(inside, ell, ells[0])))
+    )  # (lmax + 1, n_c)
+    unweight = np.where(inside, ell * (ell + 1.0), 1.0) ** power
+    return jnp.where(inside[None, :], (values / unweight[:, None]).T, 0.0)

@@ -27,7 +27,7 @@ classifiers = [
 dependencies = [
     # The Einstein-Boltzmann solve, through its interface, the discoeb
     # package; DISCO-EB brings JAX, modax and the CUDA stack.
-    "disco-eb>=2.2.0",
+    "disco-eb>=2.4.0",
     "numpy",
     "scipy",
 ]
@@ -35,9 +35,9 @@ dependencies = [
 [project.optional-dependencies]
 # DISCO-EB's extras, which pick JAX's CUDA build. Without one, JAX runs on
 # the CPU and the solver's GPU kernel fails to launch.
-cuda12 = ["disco-eb[cuda12]>=2.2.0"]
+cuda12 = ["disco-eb[cuda12]>=2.4.0"]
 # JAX's CUDA 13 build needs Python 3.11 or newer, so 3.10 needs `cuda12`.
-cuda13 = ["disco-eb[cuda13]>=2.2.0"]
+cuda13 = ["disco-eb[cuda13]>=2.4.0"]
 
 [project.urls]
 Documentation = "https://cosmo-sims.github.io/DISCO-CMB/"
@@ -50,7 +50,8 @@ Issues = "https://github.com/cosmo-sims/DISCO-CMB/issues"
 # `uv sync --no-default-groups --group docs`. Importing needs no GPU.
 docs = [
     "sphinx>=8.1",
-    "myst-parser>=4.0",
+    # MyST Markdown, and the notebooks of examples/ as they were last run.
+    "myst-nb>=1.2",
     "sphinx-book-theme>=1.1",
     # Grids and dropdowns in MyST pages.
     "sphinx-design>=0.6",
@@ -60,6 +61,16 @@ docs = [
 dev = [
     # The CLASS references the tests compare against.
     "classy>=3.3.4.0",
+    # Running the notebooks of examples/; the Planck 2018 example samples with
+    # blackjax's nested slice sampler, evaluates plik_lite and simall with
+    # clipy, plots with anesthetic and shows its progress with tqdm.
+    "ipykernel>=6.31.0",
+    "nbclient>=0.10",
+    "matplotlib>=3.9.4",
+    "blackjax>=1.7.1; python_version >= '3.11'",
+    "clipy-like>=0.15; python_version >= '3.11'",
+    "anesthetic>=2.16.0; python_version >= '3.11'",
+    "tqdm>=4.67",
     "pre-commit>=4.4.0",
     "pytest>=9.0.2",
     "pytest-benchmark>=5.2.3",
@@ -122,6 +133,11 @@ extend-select = ["I"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["discocmb"]
+
+[tool.ruff.lint.per-file-ignores]
+# The notebooks time cells with IPython's `%time x = ...`, whose assignments
+# ruff cannot see.
+"examples/*.ipynb" = ["F821"]
 
 [tool.coverage.run]
 source = ["discocmb"]

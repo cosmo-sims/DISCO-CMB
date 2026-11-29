@@ -1,4 +1,4 @@
-"""The scales that shape the grids, from one trajectory of the source kernel."""
+"""The scales that shape the grid, from one trajectory of the source kernel."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from discoeb import A_START, H100
 from scipy import integrate
 
 from .._cosmology import cosmology_of
-from ..sources import solve_sources, visibility
+from ..sources import LineOfSightSources, error_weights, visibility
 
 SUMMARY_GRID = 2048
 """Points of the uniform ``log tau`` grid that the grid summary samples the opacity on."""
@@ -41,10 +41,10 @@ def _kernel_thermal_history(
 ):
     """Return ``(tau, a, opacity)`` of the fiducial on ``n_grid`` logarithmic points of the scale factor.
 
-    One trajectory of :func:`~discocmb.sources.solve_sources` records the
-    opacity ``kappa'``, reionization included, and the conformal time, whose
-    last value is the conformal age. It reuses the spectra's kernel, so
-    nothing new compiles. The kernel's save grid has ``n_save`` points and
+    One trajectory of the spectra's solve (:attr:`~discocmb.LineOfSightSources.keep`)
+    records the opacity ``kappa'``, reionization included, and the conformal
+    time, whose last value is the conformal age. It reuses the spectra's
+    kernel, so nothing new compiles. The kernel's save grid has ``n_save`` points and
     always starts at ``A_START``, so the loop reads ``n_save - 1`` points
     per launch.
     """
@@ -59,8 +59,13 @@ def _kernel_thermal_history(
         saves[1 : 1 + len(chunk)] = chunk
         # nudge the repeated points past the chunk so they strictly increase
         saves[1 + len(chunk) :] *= 1.0 + np.arange(1, n_save - len(chunk)) * 1.0e-9
-        values = solve_sources(
-            cosmology_of(cosmology, model), np.asarray([SUMMARY_K]), saves
+        values = eb.solve_eb(
+            cosmology_of(cosmology, model),
+            np.asarray([SUMMARY_K]),
+            saves,
+            extra=(LineOfSightSources,),
+            keep=[LineOfSightSources.keep],
+            error_weights=error_weights(model),
         )
         channels = np.asarray(values[0, :, 0, :])  # (7, n_save)
         opacity[0], tau[0] = channels[4, 0], channels[6, 0]
@@ -71,7 +76,7 @@ def _kernel_thermal_history(
 
 @functools.lru_cache(maxsize=4096)
 def _grid_summary(cosmology, model) -> dict[str, float]:
-    """Return the scales that shape the ``k`` and ``tau`` grids.
+    """Return the scales that shape the ``k`` and ``tau`` grid.
 
     ``tau_star`` is the visibility peak and ``delta_tau_rec`` its Gaussian
     width. ``r_s``, the sound horizon at recombination, sets the acoustic
@@ -79,7 +84,7 @@ def _grid_summary(cosmology, model) -> dict[str, float]:
     envelope.
     """
 
-    own = eb.solve_inputs(cosmology_of(cosmology, model))
+    own = eb.derived_parameters(cosmology_of(cosmology, model))
     dens = tuple(
         float(own[name][0])
         for name in ("omega_g", "omega_ur", "omega_c", "omega_b", "omega_de")

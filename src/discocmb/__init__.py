@@ -1,28 +1,35 @@
 """DISCO-CMB: CMB angular power spectra from DISCO-EB's Einstein-Boltzmann solve.
 
-The computation has four stages, one subpackage each:
+A batch takes three steps on a grid shaped by a fiducial cosmology
+(:class:`Grid`):
 
-1. :mod:`discocmb.sources`: the line-of-sight sources, which DISCO-EB's
-   kernel evaluates at every save time.
-2. :mod:`discocmb.transfer`: line-of-sight integration into the
-   temperature, E-mode and lensing potential transfer functions.
-3. :mod:`discocmb.spectra`: the unlensed TT, TE, EE and lensing potential
-   spectra, and the pipelines that run every stage.
-4. :mod:`discocmb.lensing`: the lensed spectra.
+1. :func:`discoeb.solve_eb` keeps the line-of-sight sources, which the
+   component :class:`LineOfSightSources` evaluates in its kernel
+   (``keep=[LineOfSightSources.keep]``), with :func:`error_weights`.
+2. :func:`transfer_functions` projects them onto the multipoles.
+3. :func:`cmb_power_spectrum` integrates the transfer functions over the
+   wave modes against a primordial spectrum.
 
-:mod:`discocmb.grids` builds the grids the stages share. The package talks
-to DISCO-EB only through :mod:`discoeb`.
+:func:`solve_cmb` runs the three in one call, and :func:`lensed_spectra`
+lenses the result. Each step is a subpackage of building blocks:
+:mod:`discocmb.sources`, :mod:`discocmb.grids`, :mod:`discocmb.transfer`,
+:mod:`discocmb.spectra` and :mod:`discocmb.lensing`. The package talks to
+DISCO-EB only through :mod:`discoeb`.
 """
 
-from .grids import Grids
-from .lensing import lensed_spectra, lensing_tables
-from .spectra import Pipeline, Spectra, cmb_power_spectra
+from .grids import Grid
+from .lensing import lensed_spectra
+from .sources import LineOfSightSources, error_weights
+from .spectra import Spectra, cmb_power_spectrum, solve_cmb
+from .transfer import transfer_functions
 
 __all__ = [
-    "Grids",
-    "Pipeline",
+    "Grid",
+    "LineOfSightSources",
     "Spectra",
-    "cmb_power_spectra",
+    "cmb_power_spectrum",
+    "error_weights",
     "lensed_spectra",
-    "lensing_tables",
+    "solve_cmb",
+    "transfer_functions",
 ]

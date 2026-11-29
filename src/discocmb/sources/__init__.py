@@ -1,4 +1,4 @@
-"""CMB temperature and polarization source functions.
+"""CMB temperature and polarization source functions, kept by DISCO-EB's solve.
 
 Line-of-sight integration (Seljak & Zaldarriaga 1996, :mod:`discocmb.transfer`)
 builds today's anisotropy from a few local sources. They combine the
@@ -13,54 +13,48 @@ They multiply ``j_l(x)``, ``j_l'(x)`` and ``j_l''(x)`` with ``x = k (tau_0 -
 tau)``. The E-mode transfer function reuses ``S_j2`` against ``j_l(x) / x^2``
 (CAMB's ``sources(2)``).
 
-**Where the sources live.** :class:`LineOfSightSources` adds them to the
-DISCO-EB model, and :func:`solve_sources` asks :func:`~discoeb.solve_eb` to
-keep them, plus the opacity and optical depth, at every save time
-(:data:`SOURCE_KEEP`). The kernel returns six numbers per save and trajectory
-instead of the full state, so a batch fits in one launch.
-:func:`cmb_sources` takes the ISW term's ``phi'`` as a centered
-difference of the saved potential. The analytic derivative amplifies the
-solver's state error tenfold at ``l = 2``. :func:`visibility` splines
-the opacity and integrates the spline for ``kappa``. A trapezoid on the save
-grid overshot ``kappa'`` by 0.2 percent through recombination and lowered
-``C_l`` by 0.5 percent.
+**The solve.** :class:`LineOfSightSources` is a DISCO-EB component, which
+:func:`discoeb.solve_eb` compiles into its kernel when passed as ``extra``.
+With ``keep=[LineOfSightSources.keep]`` the kernel returns seven numbers per
+save and trajectory instead of the full state, so a batch fits in one
+launch::
 
-**Polarization.** At low ``k`` the polarization source sits below the solve's
-absolute tolerance. :func:`polarization_weights` scales up the photon
-quadrupole and ``E_2`` in the error norm by ``1/k``. Without it the low
-multipoles of EE and TE come out 10 to 40 percent low.
+    values = discoeb.solve_eb(
+        cosmologies, grid.k_values, grid.a_save,
+        extra=[LineOfSightSources],
+        keep=[LineOfSightSources.keep],
+        error_weights=error_weights(type(cosmologies[0])),
+    )
+
+:func:`error_weights` resolves the small polarization sources at low ``k``.
+Without it the low multipoles of EE and TE come out 10 to 40 percent low.
+
+**The weighting.** :func:`weighted_channels` multiplies the kept sources by
+the visibility, and :func:`cmb_sources` adds the ISW term as a centered
+difference of the saved potential. :func:`visibility` splines a tabulated
+opacity for the grid's summary of the fiducial. A trapezoid on the save grid
+overshot ``kappa'`` by 0.2 percent through recombination and lowered
+``C_l`` by 0.5 percent.
 """
 
+from ._channels import cmb_sources, visibility, weighted_channels
 from ._component import (
+    K_MAX_CMB,
+    LENSING_RADIATION_WEIGHT,
     POLARIZATION_WEIGHT_K,
     POLARIZATION_WEIGHT_MAX,
     LineOfSightSources,
-    cmb_model,
-    polarization_weights,
-)
-from ._solve import (
-    SOURCE_CHANNELS,
-    SOURCE_KEEP,
-    WEIGHTED_CHANNELS,
-    cmb_sources,
-    solve_sources,
-    source_channels,
-    visibility,
-    weighted_channels,
+    error_weights,
 )
 
 __all__ = [
+    "K_MAX_CMB",
+    "LENSING_RADIATION_WEIGHT",
     "POLARIZATION_WEIGHT_K",
     "POLARIZATION_WEIGHT_MAX",
-    "SOURCE_CHANNELS",
-    "SOURCE_KEEP",
-    "WEIGHTED_CHANNELS",
     "LineOfSightSources",
-    "cmb_model",
     "cmb_sources",
-    "polarization_weights",
-    "solve_sources",
-    "source_channels",
+    "error_weights",
     "visibility",
     "weighted_channels",
 ]

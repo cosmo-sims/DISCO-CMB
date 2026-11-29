@@ -59,22 +59,13 @@ def test_power_spectra_with_reionization_match_class():
     import jax
     from discoeb import LCDM
 
-    from discocmb import cmb_power_spectra
-    from discocmb.grids import Grids, k_grid
+    from discocmb import Grid, solve_cmb
 
     jax.config.update("jax_enable_x64", True)
     cosmologies = [{**c, "z_re": z} for c, z in zip(_perturbed_cosmologies(4), Z_RE)]
     batch = cosmologies_of(LCDM, cosmologies)
-    k_values = k_grid(batch[0], n=128, mode="ode", k_min=1.0e-5, k_max=0.5)
-    grids = Grids.from_fiducial(
-        batch[0],
-        k_values=k_values,
-        ells=TT_ELLS,
-        n_save=1000,
-        n_k_fine=1500,
-    )
-    _, _, dl = cmb_power_spectra(batch, grids=grids)
-    dl = jax.block_until_ready(dl)
+    _, _, dl = solve_cmb(batch, grid=Grid.from_fiducial(batch[0]))
+    dl = np.stack([np.asarray(s)[:, TT_ELLS] for s in jax.block_until_ready(dl)[:3]])
 
     dl_class = []
     for cosmology in cosmologies:

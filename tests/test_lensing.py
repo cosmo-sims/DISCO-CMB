@@ -1,27 +1,21 @@
 """Lensing of the temperature and polarization spectra against CLASS.
 
-Four checks of :mod:`discocmb.lensing`:
+Two checks of :mod:`discocmb.lensing`:
 
 * the lensing convolution alone: CLASS's own unlensed TT, TE, EE and lensing
-  potential spectra through :func:`lensed_spectra` must reproduce CLASS's
-  lensed TT, TE, EE and BB (both use the full-sky correlation-function
-  method), to 5e-4 for ``l <= 2000`` and 1e-3 up to 2508 for TT and EE, 3e-4
-  of ``sqrt(TT EE)`` for TE and 1 percent for the lensing BB up to 1500 (the
-  sums run to ``l = 3400``). This check runs on any device.
-* the lensing potential from the perturbation solve: ``C_l^{psi psi}`` of
-  :func:`cmb_power_spectra` (exact projection below
-  ``LIMBER_LMIN``, Limber above) against CLASS, to 1 percent up to ``l = 1000``
-  and 2 percent at 2000, for the same cosmologies as ``test_power_spectra_match_class``.
-* end to end: the unlensed spectra and ``C_l^{psi psi}`` of one solve, splined
-  onto every multipole (:func:`every_ell`) and lensed, against CLASS's
-  lensed spectra for ``l <= 1500``: TT to 5e-3 (the TT gate), EE to 2 percent
-  and TE to 2 percent of ``sqrt(TT EE)`` (the polarization gates of
-  ``tests/test_cmb.py``), and the lensing corrections themselves, lensed over
-  unlensed, to 1e-3 for TT and 5e-3 for EE. Above ``l ~ 1500`` the unlensed
-  damping tail is 1 to 3 percent off CLASS and the lensed spectra inherit that.
-* :class:`~discocmb.Pipeline`, the paper's pipeline, whose grids hold the
-  damping tail: its unlensed, lensed and lensing potential spectra against
-  CLASS's to ``l = 2500``.
+  potential spectra through :func:`~discocmb.lensing.lens` must reproduce
+  CLASS's lensed TT, TE, EE and BB (both use the full-sky
+  correlation-function method), to 5e-4 for ``l <= 2000`` and 1e-3 up to
+  2508 for TT and EE, 3e-4 of ``sqrt(TT EE)`` for TE and 1 percent for the
+  lensing BB up to 1500 (the sums run to ``l = 3400``). This check runs on
+  any device.
+* end to end: :func:`~discocmb.solve_cmb` on the default grid and
+  :func:`~discocmb.lensed_spectra`, whose quadrature and stretched distance
+  grid holds the damping tail. Every unlensed and lensed spectrum and the
+  lensing potential lie within :data:`GATE` of CLASS (TE of ``sqrt(TT
+  EE)``) from ``l = 2`` to :data:`L_CHECK`, and the lensing corrections
+  themselves, lensed over unlensed, within 1e-3 for TT and 5e-3 for EE to
+  ``l = 1500``.
 """
 
 import numpy as np
@@ -102,13 +96,14 @@ def test_lensed_spectra_match_class_convolution():
     import jax
     import jax.numpy as jnp
 
-    from discocmb import lensed_spectra, lensing_tables
+    from discocmb.grids import lensing_tables
+    from discocmb.lensing import lens
 
     jax.config.update("jax_enable_x64", True)
     unlensed, lensed = _class_spectra(_perturbed_cosmologies(1)[0])
     tables = lensing_tables(LMAX, dtype=jnp.float64)
     cut = slice(None, LMAX + 1)
-    mine = lensed_spectra(
+    mine = lens(
         unlensed["tt"][None, cut],
         unlensed["te"][None, cut],
         unlensed["ee"][None, cut],
@@ -137,192 +132,63 @@ def test_lensed_spectra_match_class_convolution():
     )
 
 
+L_CHECK = 2500
+GATE = 5.0e-3
+
+
 @pytest.mark.skipif(not _cuda_available(), reason="numba-CUDA requires a CUDA GPU")
-def test_lensing_potential_matches_class():
-    """C_l^{psi psi} from the batched solve (exact projection and Limber) against CLASS."""
+def test_spectra_match_class():
+    """Unlensed, lensed and lensing potential spectra of two cosmologies against CLASS to l = 2500."""
 
     import jax
     from discoeb import LCDM
 
-    from discocmb import cmb_power_spectra
-    from discocmb.grids import Grids, k_grid
+    from discocmb import Grid, lensed_spectra, solve_cmb
 
     jax.config.update("jax_enable_x64", True)
-    cosmologies = _perturbed_cosmologies(4)
-    ells_pp = np.unique(np.round(np.geomspace(2, 2500, 40)).astype(np.int64))
-    batch = cosmologies_of(LCDM, cosmologies)
-    k_values = k_grid(batch[0], n=128, mode="ode", k_min=1.0e-5, k_max=0.5)
-    grids = Grids.from_fiducial(
-        batch[0],
-        k_values=k_values,
-        ells=np.asarray([30, 300, 1000]),
-        n_save=1200,
-        n_k_fine=1500,
-    )
-    # the Limber projection at l ~ 1000-2500 needs the Weyl potential up to k ~ 1 Mpc^-1
-    grids = grids._replace(
-        k_values=np.sort(np.concatenate([k_values, np.geomspace(0.55, 1.2, 16)]))
-    )
-    _, _, _, cl_pp = cmb_power_spectra(
-        batch, grids=grids, lensing_potential_ells=ells_pp
-    )
-    cl_pp = np.asarray(jax.block_until_ready(cl_pp))
-    for i, cosmology in enumerate(cosmologies):
-        unlensed, _ = _class_spectra(cosmology, lmax=2600)
-        rel = cl_pp[i] / unlensed["pp"][ells_pp] - 1.0
-        assert np.abs(rel[ells_pp <= 1000]).max() < 1.0e-2, f"cosmology {i}: {rel}"
-        assert np.abs(rel).max() < 2.0e-2, f"cosmology {i}: {rel}"
-
-
-E2E_LMAX = 3000
-E2E_LCHECK = 1500
-
-
-@pytest.mark.skipif(not _cuda_available(), reason="numba-CUDA requires a CUDA GPU")
-def test_lensed_spectra_end_to_end_match_class():
-    """Unlensed TT, TE, EE and C_l^{psi psi} from one solve, lensed, against CLASS's lensed spectra."""
-
-    import jax
-    from discoeb import LCDM
-    from test_cmb import DL_GATE, POL_GATE
-
-    from discocmb import cmb_power_spectra, lensed_spectra, lensing_tables
-    from discocmb.grids import Grids, k_grid
-    from discocmb.lensing import every_ell
-
-    jax.config.update("jax_enable_x64", True)
-    cosmology = _perturbed_cosmologies(1)[0]
-    # every multipole where D_l curves sharply in ln l, then the acoustic peaks
-    # at CLASS's own spacing (a 25-step table at E2E_LMAX outgrows the device)
-    ells = np.unique(
-        np.concatenate(
-            [
-                np.arange(2, 12),
-                np.arange(12, 40, 2),
-                np.arange(40, 200, 10),
-                np.arange(200, E2E_LMAX + 1, 40),
-            ]
-        )
-    )
-    ells_pp = np.unique(np.round(np.geomspace(2, E2E_LMAX, 40)).astype(np.int64))
-    k_values = k_grid(
-        cosmologies_of(LCDM, cosmology), n=128, mode="ode", k_min=1.0e-5, k_max=0.5
-    )
-    grids = Grids.from_fiducial(
-        cosmologies_of(LCDM, cosmology),
-        k_values=k_values,
-        ells=ells,
-        n_save=1000,
-        n_k_fine=1500,
-    )
-    grids = grids._replace(
-        k_values=np.sort(np.concatenate([k_values, np.geomspace(0.55, 1.2, 16)]))
-    )
-    _, cl, _, cl_pp = cmb_power_spectra(
-        cosmologies_of(LCDM, [cosmology]), grids=grids, lensing_potential_ells=ells_pp
-    )
-
-    norm = (cosmology["T_cmb"] * 1.0e6) ** 2
-    unlensed = {
-        name: every_ell(ells, getattr(cl, name) * norm, E2E_LMAX) for name in UNLENSED
-    }
-    lensed = lensed_spectra(
-        unlensed["tt"],
-        unlensed["te"],
-        unlensed["ee"],
-        every_ell(ells_pp, cl_pp, E2E_LMAX, power=2),
-        lensing_tables(E2E_LMAX),
-    )
-    lensed = {name: np.asarray(getattr(lensed, name))[0] for name in LENSED}
-    unlensed = {name: np.asarray(unlensed[name])[0] for name in UNLENSED}
-
-    unlensed_class, lensed_class = _class_spectra(cosmology)
-    check = slice(2, E2E_LCHECK + 1)
-    ell = np.arange(2, E2E_LCHECK + 1)
-    for name, gate in (("tt", DL_GATE), ("ee", POL_GATE)):
-        rel = lensed[name][check] / lensed_class[name][check] - 1.0
-        assert np.abs(rel).max() < gate, (
-            f"lensed {name} off by {np.abs(rel).max():.3g} at l={ell[np.argmax(np.abs(rel))]}"
-        )
-    te = _te_error(
-        lensed["te"][check],
-        lensed_class["te"][check],
-        lensed_class["tt"][check],
-        lensed_class["ee"][check],
-    )
-    assert te.max() < POL_GATE, (
-        f"lensed te off by {te.max():.3g} of sqrt(TT EE) at l={ell[np.argmax(te)]}"
-    )
-    for name, gate in (("tt", 1.0e-3), ("ee", 5.0e-3)):
-        correction = (lensed[name][check] / unlensed[name][check]) / (
-            lensed_class[name][check] / unlensed_class[name][check]
-        ) - 1.0
-        assert np.abs(correction).max() < gate, (
-            f"{name} lensing correction off by {np.abs(correction).max():.3g} at l={ell[np.argmax(np.abs(correction))]}"
-        )
-
-
-PIPELINE_LCHECK = 2500
-PIPELINE_GATE = 5.0e-3
-
-
-@pytest.mark.skipif(not _cuda_available(), reason="numba-CUDA requires a CUDA GPU")
-def test_pipeline_matches_class():
-    """Pipeline's unlensed, lensed and lensing potential spectra of two cosmologies against CLASS to l = 2500.
-
-    The pipeline of the DISCO-DJ III paper: its quadrature and stretched
-    distance grid hold the damping tail that :func:`cmb_power_spectra`
-    leaves 1 to 3 percent off. Every spectrum within ``PIPELINE_GATE`` (TE
-    of ``sqrt(TT EE)``) from ``l = 2`` to ``PIPELINE_LCHECK``.
-    """
-
-    import gc
-
-    import jax
-    from discoeb import LCDM
-
-    from discocmb import Pipeline
-    from discocmb.transfer import _lensing_potential, _projection
-
-    jax.config.update("jax_enable_x64", True)
-    # The earlier tests' cached tables would hold the device memory that the
-    # pipeline's tables and the kernel need beside each other.
-    for cached in (
-        _projection._bessel_tables,
-        _projection._projection_operator,
-        _lensing_potential.lensing_operators,
-    ):
-        cached.cache_clear()
-    gc.collect()
     params = _perturbed_cosmologies(2)
     batch = cosmologies_of(LCDM, params)
-    pipeline = Pipeline(batch[0])
-    out = {name: np.asarray(value) for name, value in pipeline(batch).items()}
-    del pipeline
-    gc.collect()
-    check = slice(2, PIPELINE_LCHECK + 1)
-    ell = np.arange(2, PIPELINE_LCHECK + 1)
+    grid = Grid.from_fiducial(batch[0])
+    _, cl, _ = solve_cmb(batch, grid=grid)
+    lensed = lensed_spectra(cl, grid)
+    norm = np.asarray([(p["T_cmb"] * 1.0e6) ** 2 for p in params])[:, None]
+    ours = {
+        "unlensed": {name: np.asarray(getattr(cl, name)) * norm for name in UNLENSED},
+        "lensed": {name: np.asarray(getattr(lensed, name)) * norm for name in UNLENSED},
+    }
+    pp = np.asarray(cl.pp)
+    check = slice(2, L_CHECK + 1)
+    ell = np.arange(2, L_CHECK + 1)
     for i, param in enumerate(params):
-        unlensed_class, lensed_class = _class_spectra(param)
-        cases = [
-            ("unlensed", out["unlensed"][i], unlensed_class),
-            ("lensed", out["lensed"][i], lensed_class),
-        ]
-        for kind, ours, reference in cases:
-            for j, name in enumerate(UNLENSED):
+        reference = dict(zip(("unlensed", "lensed"), _class_spectra(param)))
+        for kind in ("unlensed", "lensed"):
+            for name in UNLENSED:
+                mine, theirs = ours[kind][name][i][check], reference[kind]
                 if name == "te":
                     err = _te_error(
-                        ours[j][check],
-                        reference["te"][check],
-                        reference["tt"][check],
-                        reference["ee"][check],
+                        mine,
+                        theirs["te"][check],
+                        theirs["tt"][check],
+                        theirs["ee"][check],
                     )
                 else:
-                    err = np.abs(ours[j][check] / reference[name][check] - 1.0)
-                assert err.max() < PIPELINE_GATE, (
+                    err = np.abs(mine / theirs[name][check] - 1.0)
+                assert err.max() < GATE, (
                     f"cosmology {i}: {kind} {name} off by {err.max():.3g} at l={ell[np.argmax(err)]}"
                 )
-        pp = np.abs(out["pp"][i][check] / unlensed_class["pp"][check] - 1.0)
-        assert pp.max() < PIPELINE_GATE, (
-            f"cosmology {i}: pp off by {pp.max():.3g} at l={ell[np.argmax(pp)]}"
+        err = np.abs(pp[i][check] / reference["unlensed"]["pp"][check] - 1.0)
+        assert err.max() < GATE, (
+            f"cosmology {i}: pp off by {err.max():.3g} at l={ell[np.argmax(err)]}"
         )
+        corrected = slice(2, 1501)
+        for name, gate in (("tt", 1.0e-3), ("ee", 5.0e-3)):
+            correction = (
+                ours["lensed"][name][i][corrected]
+                / ours["unlensed"][name][i][corrected]
+            ) / (
+                reference["lensed"][name][corrected]
+                / reference["unlensed"][name][corrected]
+            ) - 1.0
+            assert np.abs(correction).max() < gate, (
+                f"cosmology {i}: {name} lensing correction off by {np.abs(correction).max():.3g}"
+            )

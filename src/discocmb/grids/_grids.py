@@ -1,21 +1,37 @@
-"""The wave-number, time and multipole grids, and the modes of a solve and of its quadrature."""
+"""The wave-number, time and multipole grids, and :class:`Grid`, which holds them with their operators."""
 
 from __future__ import annotations
 
+import dataclasses
+import glob
+import hashlib
+import importlib.util
+import os
+import pickle
+from pathlib import Path
 from typing import NamedTuple
 
+import jax
+import jax.numpy as jnp
 import numpy as np
 from discoeb import A_START
+from jax.tree_util import register_pytree_node_class
 
-from .._cosmology import fiducial
+from .._cosmology import as_cosmologies, fiducial
+from .._numerics import curvature_band, trapezoid_weights
+from ..sources import K_MAX_CMB
+from ._operators import (
+    every_ell_matrix,
+    exact_lensing_operator,
+    k_band,
+    late_taper,
+    limber_k,
+    limber_spline,
+    projection_tables,
+    spans,
+)
 from ._summary import _grid_summary, _kernel_thermal_history
-
-DEFAULT_CMB_ELLS = np.unique(
-    np.concatenate(
-        [np.arange(2, 40, 2), np.arange(40, 200, 5), np.arange(200, 2501, 50)]
-    )
-).astype(np.int64)
-"""Default multipoles for ``C_l``."""
+from ._wigner import LensingTables, lensing_tables
 
 
 def _resample_from_density(x, density, n):
@@ -141,81 +157,6 @@ def scale_factors(cosmology, tau) -> np.ndarray:
     return a
 
 
-class Grids(NamedTuple):
-    """Grids of one CMB computation, shaped by a fiducial cosmology.
-
-    ``k_values`` holds the solved wave modes, ``k_fine`` the quadrature grid
-    the projection refines the sources onto, ``ells`` the multipoles, ``tau_save`` the
-    fiducial's conformal times of the saves and ``a_save`` its scale factors
-    there, which the solve saves at. :meth:`from_fiducial` builds them. Passing
-    them to :func:`~discocmb.cmb_power_spectra` keeps one
-    projection operator across batches.
-    """
-
-    k_values: np.ndarray
-    ells: np.ndarray
-    k_fine: np.ndarray
-    tau_save: np.ndarray
-    a_save: np.ndarray
-
-    @property
-    def tau_end(self) -> float:
-        """The fiducial's conformal age, where the shared ``chi`` grid starts."""
-        return float(self.tau_save[-1])
-
-    @classmethod
-    def from_fiducial(
-        cls,
-        cosmology,
-        *,
-        k_values: np.ndarray | None = None,
-        ells: np.ndarray | None = None,
-        n_save: int = 1000,
-        n_k_fine: int = 1500,
-        k_fine_values: np.ndarray | None = None,
-    ) -> Grids:
-        """Return :class:`Grids` shaped by ``cosmology``, to reuse across batches.
-
-        ``cosmology`` is one fiducial DISCO-EB cosmology,
-        ``discoeb.LCDM(omega_b=..., ...)`` or ``cosmologies[0]``.
-
-        Nearby cosmologies share where their sources vary, so one fiducial's grids
-        serve them all. Fixed grids let
-        :func:`~discocmb.transfer.projection_operator` build the Bessel table and
-        ``ln k`` refinement matrix once instead of spending 0.3 s per batch.
-
-        The solve saves every cosmology at the same scale factors, from its
-        start to today, so none needs a margin: the projection resamples its
-        sources from its own conformal times onto the fiducial's ``chi`` grid. The
-        further its conformal age lies from the fiducial's, the less of the
-        grid's resolution sits on its recombination (2.7e-4 in ``D_l`` at 1
-        percent, 1.0e-3 at 2 percent and 4.4e-3 at 5 percent, measured with the
-        constant shift this resampling generalises).
-        """
-
-        one = cosmology
-        if k_values is None:
-            k_values = k_grid(one, n=128, mode="ode")
-        if ells is None:
-            ells = DEFAULT_CMB_ELLS
-        k_values = np.asarray(k_values, dtype=np.float64)
-        ells = np.asarray(ells, dtype=np.int64)
-        tau_save = tau_grid(one, k_values, n_save)
-        a_save = scale_factors(one, tau_save)
-        if k_fine_values is None:
-            k_fine = k_grid(
-                one,
-                n=n_k_fine,
-                mode="cl",
-                k_min=float(k_values[0]),
-                k_max=float(k_values[-1]),
-                ell_max=int(np.max(ells)),
-            )
-        else:
-            k_fine = np.asarray(k_fine_values, dtype=np.float64)
-        return cls(k_values, ells, k_fine, tau_save, a_save)
-
-
 K_LOW = 0.01
 """Wave number (Mpc^-1) below which :func:`solve_modes` spaces the solved modes uniformly."""
 
@@ -258,3 +199,331 @@ def quadrature_modes(
     k = np.geomspace(k_min, k_max, 200_000)
     u = (k + k_turn * np.log(k)) / step
     return np.interp(np.linspace(u[0], u[-1], int(np.ceil(u[-1] - u[0])) + 1), u, k)
+
+
+L_MAX = 3400
+"""Last multipole of the default grid. The lensed spectra are good to ~2500."""
+
+ELL_NODES = np.unique(
+    np.concatenate(
+        [
+            np.arange(2, 30),
+            np.arange(30, 40, 2),
+            np.arange(40, 260, 10),
+            np.arange(260, 2620, 40),
+            np.arange(2620, L_MAX, 80),
+            [L_MAX],
+        ]
+    )
+).astype(np.int64)
+"""Multipoles of the default grid.
+
+Every multipole through the reionization bump, where EE and TE turn from one
+``l`` to the next, steps of 10 across the first EE trough (``l ~ 217``, which
+steps of 40 miss by 1.3 percent), then the acoustic peaks at CLASS's own
+spacing, and coarser past ``l = 2620``, where the spectra only feed the
+lensing sums."""
+
+K_MIN, K_MAX_LENSING = 1.0e-5, 3.0
+"""Wave numbers (Mpc^-1) of the first mode and of the last mode of the lensing potential."""
+
+LENSING_MODES = np.geomspace(K_MAX_CMB, K_MAX_LENSING, 17)[1:]
+"""Modes beyond :data:`~discocmb.sources.K_MAX_CMB` that the lensing potential needs.
+
+The Limber integral reads the Weyl potential at ``k = (l + 1/2) / chi`` and
+drops what lies beyond the solved modes: with modes to 1.2 / Mpc that is
+everything nearer than ``z ~ 0.5`` at ``l = 2300``, and ``C_l^pp`` comes
+out 1.3 percent low there (0.3 percent with modes to 3 / Mpc)."""
+
+LIMBER_L_MIN = 30
+"""First multipole of the lensing potential's Limber integral.
+
+The exact projection integrates ``j_l(k chi)`` on the save grid, coarse at
+late times, and degrades with ``l``. The Limber approximation is good to
+``(l + 1/2)^-2``."""
+
+K_MAX_EXACT = 1.2
+"""Last mode (Mpc^-1) of the lensing potential's exact projection.
+
+The exact projection integrates ``j_l(k chi)`` on the save grid, which the
+modes added for the Limber multipoles alias on. They carry nothing at the
+exact multipoles, so the operator leaves them out."""
+
+LENSING_BETA_MAX = np.pi / 16.0
+"""Largest angle of the lensing sums (:func:`lensing_tables`'s default is ``pi / 8``)."""
+
+
+@dataclasses.dataclass(frozen=True, eq=False)
+class Layout:
+    """The NumPy arrays of a :class:`Grid`, static under ``jit``.
+
+    It compares by identity, so a jitted function traces once for each
+    :class:`Grid` it is passed.
+    """
+
+    k_values: np.ndarray  # the modes to solve, ascending
+    k_lensing: (
+        np.ndarray
+    )  # those and the modes extrapolated beyond, for the lensing potential
+    k_fine: np.ndarray  # the quadrature modes of C_l
+    ells: np.ndarray  # the multipoles of the projection
+    ells_pp: np.ndarray  # the multipoles of the lensing potential
+    tau_save: np.ndarray  # the fiducial's conformal times at the saves
+    a_save: np.ndarray  # the scale factors of the saves
+    i_star: int  # the save nearest the fiducial's visibility peak
+    chi_star: float  # the fiducial's distance to it
+    spans: tuple  # the chunks of the Bessel tables (:func:`~discocmb.grids.spans`)
+
+
+class Operators(NamedTuple):
+    """The device arrays of a :class:`Grid`."""
+
+    lnk_knots: jax.Array  # ln k of the solved modes
+    lnk_curvature: jax.Array  # the band of the ln k spline's second-derivative operator
+    lnk_weights: jax.Array  # trapezoid weights of the C_l quadrature in ln k
+    band: jax.Array  # (n_ell, n_k_fine) the modes each multipole reads
+    keep: jax.Array  # (n_k_fine, n_save) the late-time taper of the sources
+    bessel: tuple  # chunks of the (n_k_fine, n_ell, 3, n_save) Bessel table
+    bessel_e: tuple  # chunks of the (n_k_fine, n_ell, n_save) E-mode table
+    lensing_exact: jax.Array  # the exact multipoles' j_l(k chi) table
+    limber_weights: jax.Array  # the Limber multipoles' spline weights
+    k_chi: jax.Array  # the Limber multipoles' wave numbers
+    tables: LensingTables  # the Wigner d-functions of the lensing sums
+    every_ell: jax.Array  # (n_ell, lmax + 1) spline matrix onto every multipole
+    every_ell_pp: jax.Array  # (n_ell_pp, lmax + 1) the same for the lensing potential
+
+
+def _sources_digest(*settings) -> str:
+    """Return a digest of ``settings`` and of the sources of DISCO-CMB, DISCO-EB and modax."""
+
+    h = hashlib.sha256(repr(settings).encode())
+    folders = [str(Path(__file__).resolve().parents[1])]
+    for name in ("discoeb", "modax"):
+        spec = importlib.util.find_spec(name)
+        if spec is not None and spec.submodule_search_locations:
+            folders.extend(spec.submodule_search_locations)
+    for folder in folders:
+        for path in sorted(
+            glob.glob(os.path.join(folder, "**", "*.py"), recursive=True)
+        ):
+            with open(path, "rb") as f:
+                h.update(f.read())
+    return h.hexdigest()[:20]
+
+
+@register_pytree_node_class
+class Grid:
+    """The grid of a CMB computation and the operators on it, shaped by a fiducial cosmology.
+
+    :meth:`from_fiducial` builds them. :func:`discoeb.solve_eb` solves the
+    modes ``k_values`` at the scale factors ``a_save``, and
+    :func:`~discocmb.transfer_functions` projects the sources onto the
+    multipoles ``ells`` with the operators, gigabytes of Bessel and Wigner
+    tables. Spectra come out at every multipole to ``lmax = ells[-1]``.
+
+    A grid is a JAX pytree whose leaves are the operators and whose NumPy
+    arrays are static. A jitted function that takes it as an argument
+    reads the tables in place as device buffers. One that closed over them
+    would carry them as constants of its program.
+    """
+
+    def __init__(self, layout: Layout, operators: Operators):
+        self.layout = layout
+        self.operators = operators
+
+    def tree_flatten(self):
+        return (self.operators,), self.layout
+
+    @classmethod
+    def tree_unflatten(cls, layout, children):
+        return cls(layout, *children)
+
+    @property
+    def k_values(self) -> np.ndarray:
+        """The wave modes (1/Mpc) to solve, ascending."""
+        return self.layout.k_values
+
+    @property
+    def a_save(self) -> np.ndarray:
+        """The scale factors at which to save, from ``discoeb.A_START`` to 1."""
+        return self.layout.a_save
+
+    @property
+    def tau_save(self) -> np.ndarray:
+        """The fiducial's conformal times (Mpc) at ``a_save``."""
+        return self.layout.tau_save
+
+    @property
+    def k_fine(self) -> np.ndarray:
+        """The quadrature modes of the ``C_l`` integral."""
+        return self.layout.k_fine
+
+    @property
+    def ells(self) -> np.ndarray:
+        """The multipoles the projection computes, from which a spline gives every one."""
+        return self.layout.ells
+
+    @property
+    def lmax(self) -> int:
+        """The last multipole of the spectra."""
+        return int(self.layout.ells[-1])
+
+    @property
+    def tau_end(self) -> float:
+        """The fiducial's conformal age, where the shared ``chi`` grid starts."""
+        return float(self.layout.tau_save[-1])
+
+    @classmethod
+    def from_fiducial(
+        cls,
+        cosmology,
+        *,
+        k_values=None,
+        ells=None,
+        n_k: int = 128,
+        n_save: int = 600,
+        k_fine_step: float = 1.9e-4,
+        extrapolate_above: float | None = None,
+        dtype=jnp.float32,
+        cache_dir: str | None = None,
+    ) -> Grid:
+        """Return the grid and operators shaped by ``cosmology``, one DISCO-EB cosmology.
+
+        Nearby cosmologies share where their sources vary, so one fiducial's
+        grid serves a batch, and every batch of an inference loop.
+
+        ``k_values`` are the wave modes (1/Mpc) of the temperature and
+        polarization, up to :data:`~discocmb.sources.K_MAX_CMB`, and the
+        grid adds :data:`LENSING_MODES` past the last one for the lensing
+        potential. Without them the modes are :func:`k_grid`'s ``n_k`` with
+        uniform steps at low ``k`` (:func:`solve_modes`). The ``C_l``
+        quadrature runs on :func:`quadrature_modes` of step ``k_fine_step``,
+        and the solve saves at ``n_save`` scale factors (:func:`tau_grid`).
+        ``ells`` are the multipoles to project, :data:`ELL_NODES` by
+        default, and the spectra come out at every multipole to
+        ``ells[-1]``. ``extrapolate_above`` leaves the modes past it unsolved
+        and continues the last two solved ones in the lensing potential (5e-5
+        at 1.2 / Mpc).
+
+        ``dtype`` is the precision of the tables. Single precision costs
+        2.6e-4 in ``D_l``, too much for a derivative, which needs
+        ``jnp.float64`` and a short list of ``ells``: the tables grow with
+        the multipoles.
+
+        The building takes about 13 s, mostly the Bessel tables on the host.
+        ``cache_dir`` keeps the result on disk under a digest of the
+        arguments, the fiducial and the installed sources of DISCO-CMB,
+        DISCO-EB and modax.
+        """
+
+        parameters, model = fiducial(cosmology)
+        (fid,) = as_cosmologies(cosmology)
+        ells = ELL_NODES if ells is None else np.unique(np.asarray(ells, np.int64))
+        lmax = int(ells[-1])
+        cached = None
+        if cache_dir is not None:
+            described = (
+                parameters,
+                model.name,
+                sorted(dict(model.settings).items()),
+                None if k_values is None else np.asarray(k_values).tolist(),
+                ells.tolist(),
+                n_k,
+                n_save,
+                k_fine_step,
+                extrapolate_above,
+                jnp.dtype(dtype).name,
+            )
+            cached = os.path.join(cache_dir, _sources_digest(*described) + ".pkl")
+            if os.path.exists(cached):
+                with open(cached, "rb") as f:
+                    layout, operators = pickle.load(f)
+                return cls(layout, jax.tree.map(jnp.asarray, operators))
+
+        if k_values is None:
+            k_cmb = solve_modes(
+                k_grid(fid, n=n_k, mode="ode", k_min=K_MIN, k_max=K_MAX_CMB)
+            )
+            k_lensing = np.sort(np.concatenate([k_cmb, LENSING_MODES]))
+        else:
+            k_lensing = np.unique(np.asarray(k_values, dtype=np.float64))
+            k_lensing = k_lensing[k_lensing <= K_MAX_LENSING]
+            k_lensing = np.concatenate(
+                [k_lensing, LENSING_MODES[LENSING_MODES > 1.05 * k_lensing[-1]]]
+            )
+            k_cmb = k_lensing[k_lensing <= K_MAX_CMB]
+        # The CMB modes shape the quadrature and the saves. The lensing modes
+        # only extend the range of the solve.
+        k_fine = quadrature_modes(k_cmb[0], k_cmb[-1], k_fine_step)
+        tau_save = tau_grid(fid, k_cmb, n_save)
+        a_save = scale_factors(fid, tau_save)
+        tau0 = float(tau_save[-1])
+        n_solved = (
+            len(k_lensing)
+            if extrapolate_above is None
+            else int(np.sum(k_lensing <= extrapolate_above))
+        )
+        k_solved = k_lensing[:n_solved]
+
+        i_star = int(np.argmin(np.diff(tau_save)))
+        chi_star = float(tau0 - tau_save[i_star])
+        chi_max = float(tau0 - tau_save[0])
+        chunks = spans(ells, k_fine, a_save, chi_max, chi_star)
+        # The Bessel tables in chunks of modes, each a device buffer of its
+        # own: a compiled program copies a slice of an argument, and a copy
+        # of half the table does not fit beside it.
+        full, full_e = projection_tables(ells, k_fine, tau_save, tau0, dtype)
+        bessel = tuple(
+            jnp.array(full[f0:f1, l0:l1, :, t0:t1]) for f0, f1, t0, t1, l0, l1 in chunks
+        )
+        bessel_e = tuple(
+            jnp.array(full_e[f0:f1, l0:l1, t0:t1]) for f0, f1, t0, t1, l0, l1 in chunks
+        )
+        del full, full_e
+        chi = tau0 - tau_save
+        ells_pp = np.unique(np.round(np.geomspace(2, lmax, 40)).astype(np.int64))
+        exact, limber = ells_pp < LIMBER_L_MIN, ells_pp >= LIMBER_L_MIN
+        lensing_exact = (
+            exact_lensing_operator(ells_pp[exact], k_lensing, tau_save, tau0, dtype)
+            * jnp.asarray(k_lensing <= K_MAX_EXACT, dtype)[None, :, None]
+        )
+        layout = Layout(
+            k_values=k_solved,
+            k_lensing=k_lensing,
+            k_fine=k_fine,
+            ells=ells,
+            ells_pp=ells_pp,
+            tau_save=tau_save,
+            a_save=a_save,
+            i_star=i_star,
+            chi_star=chi_star,
+            spans=chunks,
+        )
+        operators = Operators(
+            lnk_knots=jnp.log(jnp.asarray(k_solved)),
+            lnk_curvature=jnp.asarray(curvature_band(np.log(k_solved))),
+            lnk_weights=jnp.asarray(trapezoid_weights(np.log(k_fine))),
+            band=k_band(
+                jnp.asarray(ells, dtype=jnp.float64),
+                jnp.asarray(k_fine),
+                chi_max,
+                chi_star,
+            ),
+            keep=late_taper(k_fine, a_save, dtype),
+            bessel=bessel,
+            bessel_e=bessel_e,
+            lensing_exact=lensing_exact,
+            limber_weights=limber_spline(ells_pp[limber], k_lensing, chi, dtype),
+            k_chi=jnp.asarray(limber_k(ells_pp[limber], chi)),
+            tables=lensing_tables(lmax, dtype=dtype, beta_max=LENSING_BETA_MAX),
+            every_ell=every_ell_matrix(ells, lmax),
+            every_ell_pp=every_ell_matrix(ells_pp, lmax, power=2),
+        )
+        if cached is not None:
+            os.makedirs(os.path.dirname(cached), exist_ok=True)
+            with open(cached + ".tmp", "wb") as f:
+                pickle.dump(
+                    (layout, jax.tree.map(np.asarray, operators)), f, protocol=5
+                )
+            os.replace(cached + ".tmp", cached)
+        return cls(layout, operators)

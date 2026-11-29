@@ -7,42 +7,10 @@ from typing import NamedTuple
 
 import jax
 import jax.numpy as jnp
-import numpy as np
-
-from .._numerics import Spline
-from ._tables import LensingTables
-
-
-def every_ell(ells, cl, lmax: int, power: int = 1):
-    """Return ``C_l`` at every ``l = 0..lmax``, ``(n_c, lmax + 1)``, from samples ``(n_c, n_ell)`` at sorted ``ells``.
-
-    :func:`lensed_spectra` needs every multipole, but the pipeline computes a
-    few dozen. This fits a natural cubic spline in ``ln l`` to
-    ``[l(l+1)]^power C_l``, which is nearly flat for ``power = 1`` (CMB
-    spectra) and ``power = 2`` (lensing potential). The result is zero below
-    ``ells[0]``, and ``ells[-1]`` must reach ``lmax``. Gaps where the spectrum
-    curves sharply cost accuracy. Sampling TT at ``l = 2, 4`` misses ``l = 3``
-    by 5e-3, so sample every multipole there.
-    """
-
-    ells = np.asarray(ells, dtype=np.float64)
-    if ells[-1] < lmax:
-        raise ValueError(f"samples end at l = {ells[-1]:.0f}, below lmax = {lmax}")
-    ell = np.arange(lmax + 1, dtype=np.float64)
-    inside = ell >= ells[0]
-    weight = (ells * (ells + 1.0)) ** power
-    spline = Spline(
-        jnp.log(jnp.asarray(ells)), (jnp.asarray(cl, dtype=jnp.float64) * weight).T
-    )
-    values = spline.evaluate(
-        jnp.log(jnp.asarray(np.where(inside, ell, ells[0])))
-    )  # (lmax + 1, n_c)
-    unweight = np.where(inside, ell * (ell + 1.0), 1.0) ** power
-    return jnp.where(inside[None, :], (values / unweight[:, None]).T, 0.0)
 
 
 class LensedSpectra(NamedTuple):
-    """Lensed spectra from :func:`lensed_spectra`, each ``(n_c, lmax + 1)``."""
+    """Lensed spectra from :func:`lensed_spectra`, each ``(n_c, lmax + 1)`` from ``l = 0``."""
 
     tt: jax.Array
     te: jax.Array
@@ -50,7 +18,7 @@ class LensedSpectra(NamedTuple):
     bb: jax.Array
 
 
-def _lensed_one(cl_tt, cl_te, cl_ee, cl_pp, tables: LensingTables):
+def _lensed_one(cl_tt, cl_te, cl_ee, cl_pp, tables):
     """Return lensed ``(TT, TE, EE, BB)`` for ``l = 0..lmax`` of one cosmology in float64."""
 
     hi = jax.lax.Precision.HIGHEST
@@ -125,19 +93,15 @@ def _lensed_one(cl_tt, cl_te, cl_ee, cl_pp, tables: LensingTables):
 
 
 @partial(jax.jit, static_argnames=("chunk",))
-def lensed_spectra(
-    cl_tt, cl_te, cl_ee, cl_pp, tables: LensingTables, chunk: int = 4
-) -> LensedSpectra:
+def lens(cl_tt, cl_te, cl_ee, cl_pp, tables, chunk: int = 4) -> LensedSpectra:
     """Return lensed ``TT, TE, EE, BB`` for a batch as a :class:`LensedSpectra` of ``(n_c, lmax + 1)``.
 
     ``cl_tt``, ``cl_te``, ``cl_ee`` (unlensed) and ``cl_pp`` (lensing
-    potential) are ``(n_c, lmax + 1)``, indexed by ``l`` from 0. The function
-    ignores the monopole and dipole. :func:`every_ell` fills these
-    arrays from the sampled output of
-    :func:`discocmb.cmb_power_spectra`. The unlensed
-    spectra must run a few hundred multipoles past the highest lensed one you
-    need. It handles ``chunk`` cosmologies at a time, since each needs an
-    ``(lmax + 1, n)`` array of damping factors on the ``n`` nodes of ``tables``.
+    potential) are ``(n_c, lmax + 1)``, indexed by ``l`` from 0, and
+    ``tables`` are :func:`~discocmb.grids.lensing_tables` of that ``lmax``.
+    The function ignores the monopole and dipole. It handles ``chunk``
+    cosmologies at a time, since each needs an ``(lmax + 1, n)`` array of
+    damping factors on the ``n`` nodes of ``tables``.
     """
 
     spectra = [
@@ -150,3 +114,22 @@ def lensed_spectra(
     one = jax.vmap(_lensed_one, in_axes=(0, 0, 0, 0, None))
     out = jax.lax.map(lambda args: one(*args, tables), tuple(spectra))
     return LensedSpectra(*(c.reshape(-1, n_l)[:n_c] for c in out))
+
+
+def lensed_spectra(cl, grid, *, chunk: int = 32) -> LensedSpectra:
+    """Return the lensed TT, TE, EE and BB of the unlensed :class:`~discocmb.Spectra` ``cl``.
+
+    ``cl`` comes from :func:`~discocmb.cmb_power_spectrum` or
+    :func:`~discocmb.solve_cmb` on ``grid``, whose Wigner tables the sums
+    use, and each lensed spectrum is ``(n_c, grid.lmax + 1)`` in the units
+    of ``cl``. The lensed spectra are good to a few hundred multipoles below
+    ``grid.lmax``: to ``l ~ 2500`` with the default grid.
+
+    The sums run in the precision of the grid, ``chunk`` cosmologies at a
+    time. Only the lensing correction goes through the quadrature, so double
+    precision moves the lensed spectra by 2e-6 and costs 55 ms more for a
+    batch of 128.
+    """
+
+    n = cl.tt.shape[0]
+    return lens(cl.tt, cl.te, cl.ee, cl.pp, grid.operators.tables, chunk=min(chunk, n))
