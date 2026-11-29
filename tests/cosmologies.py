@@ -1,4 +1,4 @@
-"""The cosmologies the tests share, as DISCO-EB's ``tests/test_perturbations.py`` defines them.
+"""The cosmologies the tests share, as DISCO-EB's ``tests/helpers.py`` defines them.
 
 Keep them identical to DISCO-EB's, so that the CMB tests here check the same
 batches as its matter power spectrum tests.

@@ -118,7 +118,7 @@ The tests need a CUDA GPU and `classy` for the CLASS references; host-only:
 `::test_massive_neutrinos_are_out_of_step_control`. The suite takes about
 100 s on an RTX 4070 SUPER.
 `tests/cosmologies.py` holds the cosmologies shared with DISCO-EB's
-`tests/test_perturbations.py`; keep the two identical. Benchmark on the GPU
+`tests/helpers.py`. Keep the two identical. Benchmark on the GPU
 only, when it is idle.
 
 ## Layout
