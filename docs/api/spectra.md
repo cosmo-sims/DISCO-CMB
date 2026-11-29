@@ -10,8 +10,7 @@
 
 .. autofunction:: discocmb.cmb_power_spectrum
 
-.. autoclass:: discocmb.Spectra
-   :no-show-inheritance:
+.. autonamedtuple:: discocmb.Spectra
 
 .. autofunction:: discocmb.spectra.power_law
 ```

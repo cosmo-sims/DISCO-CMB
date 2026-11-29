@@ -12,9 +12,13 @@ import jax.numpy as jnp
 class LensedSpectra(NamedTuple):
     """Lensed spectra from :func:`lensed_spectra`, each ``(n_c, lmax + 1)`` from ``l = 0``."""
 
+    #: The lensed temperature spectrum.
     tt: jax.Array
+    #: The lensed temperature and E-mode cross spectrum.
     te: jax.Array
+    #: The lensed E-mode spectrum.
     ee: jax.Array
+    #: The lensed B-mode spectrum.
     bb: jax.Array
 
 

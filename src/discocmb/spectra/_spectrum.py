@@ -21,9 +21,13 @@ class Spectra(NamedTuple):
     ``[l(l+1)]^2 C_l^{psi psi} / 2pi``.
     """
 
+    #: The temperature spectrum.
     tt: jax.Array
+    #: The temperature and E-mode cross spectrum.
     te: jax.Array
+    #: The E-mode spectrum.
     ee: jax.Array
+    #: The lensing potential spectrum.
     pp: jax.Array
 
 

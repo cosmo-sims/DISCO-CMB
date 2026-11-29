@@ -24,16 +24,21 @@ class Transfers(NamedTuple):
     :class:`~discocmb.Grid` it carries.
     """
 
-    theta: (
-        jax.Array
-    )  # (n_k_fine, n_ell, n_c) temperature, at k_fine / scale, without the factor scale
-    theta_e: jax.Array  # (n_k_fine, n_ell, n_c) E-mode, likewise
-    scale: jax.Array  # (n_c,) each distance to last scattering over the fiducial's
-    theta_psi: (
-        jax.Array
-    )  # (n_c, n_ell_exact, n_k_lensing) the lensing potential's exact transfer
-    limber: jax.Array  # (n_c, n_ell_limber, n_save) its Limber integrand without P_R
-    grid: Any  # the Grid
+    #: The temperature transfer functions ``(n_k_fine, n_ell, n_c)`` at
+    #: ``k_fine / scale``, without the factor ``scale``.
+    theta: jax.Array
+    #: The E-mode transfer functions, likewise.
+    theta_e: jax.Array
+    #: Each distance to last scattering over the fiducial's, ``(n_c,)``.
+    scale: jax.Array
+    #: The lensing potential's transfer functions at its exact multipoles,
+    #: ``(n_c, n_ell_exact, n_k_lensing)``.
+    theta_psi: jax.Array
+    #: The Limber integrand of the lensing potential without ``P_R``,
+    #: ``(n_c, n_ell_limber, n_save)``.
+    limber: jax.Array
+    #: The :class:`~discocmb.Grid` the sources were projected on.
+    grid: Any
 
 
 def _extrapolated(weyl, k_values, k_lensing):

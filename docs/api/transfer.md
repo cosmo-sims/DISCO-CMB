@@ -8,6 +8,5 @@
 ```{eval-rst}
 .. autofunction:: discocmb.transfer_functions
 
-.. autoclass:: discocmb.transfer.Transfers
-   :no-show-inheritance:
+.. autonamedtuple:: discocmb.transfer.Transfers
 ```

@@ -96,7 +96,11 @@ in 41 s; H0 sits above the chains', which have a 0.06 eV neutrino. The build ren
 stored outputs (`nb_execution_mode = "off"`), so rerun a notebook on the GPU
 (nbclient, in `.venv`) after a change that moves its numbers. `conf.py`
 reads a stage's re-exported constants' docstrings from its private modules
-and drops NamedTuple fields' "Alias for field number" stubs.
+and drops NamedTuple fields' "Alias for field number" stubs. The
+returned NamedTuples (`Spectra`, `Transfers`, `LensedSpectra`) use
+sphinx-toolbox's `.. autonamedtuple::`, their fields documented by `#:`
+comments. `conf.py` registers `docutils_tab_width` (8), which
+sphinx-toolbox sets only while parsing reStructuredText pages.
 
 CI (`.github/workflows/`) mirrors modax's: `lint`, `types`, `tests`, `docs`
 (GitHub Pages) and `publish` (python-semantic-release on every push to

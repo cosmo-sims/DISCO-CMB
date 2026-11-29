@@ -8,6 +8,5 @@
 ```{eval-rst}
 .. autofunction:: discocmb.lensed_spectra
 
-.. autoclass:: discocmb.lensing.LensedSpectra
-   :no-show-inheritance:
+.. autonamedtuple:: discocmb.lensing.LensedSpectra
 ```

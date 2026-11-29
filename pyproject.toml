@@ -55,6 +55,8 @@ docs = [
     "sphinx-book-theme>=1.1",
     # Grids and dropdowns in MyST pages.
     "sphinx-design>=0.6",
+    # `.. autonamedtuple::` for the NamedTuples the functions return.
+    "sphinx-toolbox>=4.0",
     # `sphinx-autobuild docs docs/_build/html` serves the site and rebuilds on save.
     "sphinx-autobuild>=2024.10",
 ]

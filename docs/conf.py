@@ -18,6 +18,8 @@ extensions = [
     "sphinx.ext.mathjax",
     "sphinx.ext.viewcode",
     "sphinx_design",
+    # `.. autonamedtuple::` for the NamedTuples the functions return
+    "sphinx_toolbox.more_autodoc.autonamedtuple",
 ]
 
 exclude_patterns = ["_build", "**/__pycache__", "**/.ipynb_checkpoints"]
@@ -85,3 +87,6 @@ def _skip_field_alias(app, what, name, obj, skip, options):
 
 def setup(app):
     app.connect("autodoc-skip-member", _skip_field_alias)
+    # autonamedtuple reads docutils_tab_width, which sphinx-toolbox sets only
+    # while parsing reStructuredText pages; these are MyST. 8 is docutils'.
+    app.add_config_value("docutils_tab_width", 8, "env")
