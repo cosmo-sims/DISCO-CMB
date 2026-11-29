@@ -5,6 +5,103 @@ Releases are cut by python-semantic-release from the Conventional Commits on
 
 <!-- version list -->
 
+## v0.2.0 (2026-11-29)
+
+### Bug Fixes
+
+- Correct the CMB derivatives in the densities
+  ([`5190ccb`](https://github.com/cosmo-sims/DISCO-CMB/commit/5190ccb828801e14e761441af4b55173f55dd767))
+
+### Build System
+
+- Lock modax-solvers 0.7.0
+  ([`68bce7d`](https://github.com/cosmo-sims/DISCO-CMB/commit/68bce7d6e71974ab0c26a46f1e7520a146643382))
+
+- Take disco-eb 2.2.0 from PyPI
+  ([`496d199`](https://github.com/cosmo-sims/DISCO-CMB/commit/496d19965f0a043fab798d95a05017c914fe8fae))
+
+- Use disco-eb 2.1.0 from the sibling repo
+  ([`4eefdd3`](https://github.com/cosmo-sims/DISCO-CMB/commit/4eefdd3f65ec8ee8c6d978dbfe01b22322f0e544))
+
+### Continuous Integration
+
+- Release from the upstream repository only
+  ([`e200857`](https://github.com/cosmo-sims/DISCO-CMB/commit/e20085779288d6730b0e7094e8d2048cad2edc94))
+
+### Documentation
+
+- Add design, usage and example notebooks
+  ([`2fb153e`](https://github.com/cosmo-sims/DISCO-CMB/commit/2fb153eb2b9e4df25fbaec08f60ec0d296fb7299))
+
+- Add the DISCO-CMB logo
+  ([`e8c0426`](https://github.com/cosmo-sims/DISCO-CMB/commit/e8c0426d22026e0aade8bbe5b04aeb29e65b2951))
+
+- Differentiate in derived parameters
+  ([`8d66313`](https://github.com/cosmo-sims/DISCO-CMB/commit/8d66313426c884fc70b4065c6079513d21d0102f))
+
+- Document the returned named tuples
+  ([`dfba51f`](https://github.com/cosmo-sims/DISCO-CMB/commit/dfba51f714e6b53a5af051a820ad956c25ee819f))
+
+- Keep two cards on the quickstart page
+  ([`ad35133`](https://github.com/cosmo-sims/DISCO-CMB/commit/ad35133360e8cac5b0d7ec9da33deb2e7c2df58a))
+
+- Reword the stage overviews and notebooks
+  ([`be484aa`](https://github.com/cosmo-sims/DISCO-CMB/commit/be484aac689dd395ae78fc47ec42a6f76a319acf))
+
+- Rewrite docstrings and comments plainly
+  ([`b8ca9b0`](https://github.com/cosmo-sims/DISCO-CMB/commit/b8ca9b0222f9e63015fa11a2aa5e86306834f63e))
+
+- Tighten the docs pages and test docstrings
+  ([`a6317c8`](https://github.com/cosmo-sims/DISCO-CMB/commit/a6317c80e773df6c9106be850309e19b2aa658ae))
+
+- Widen the README logo to match DISCO-EB
+  ([`41a8a5c`](https://github.com/cosmo-sims/DISCO-CMB/commit/41a8a5cb18878dd313e680880be64043e117348c))
+
+### Features
+
+- Project sources saved at scale factors
+  ([`4be53e0`](https://github.com/cosmo-sims/DISCO-CMB/commit/4be53e034d99e1dd964be2bd43b5c00c7aad8357))
+
+### Performance Improvements
+
+- Drop massive neutrinos from step control
+  ([`9007eb6`](https://github.com/cosmo-sims/DISCO-CMB/commit/9007eb6c285226a4822ed0e48a3e9a309ec61b81))
+
+- **lensing**: Transform the correction only
+  ([`62a5f35`](https://github.com/cosmo-sims/DISCO-CMB/commit/62a5f35d1f853ec351ec0f9136d68d9e97880128))
+
+### Refactoring
+
+- Export only the documented API
+  ([`8bc7343`](https://github.com/cosmo-sims/DISCO-CMB/commit/8bc7343b4360a86c822aeab496b26525bb9fbdcd))
+
+- Follow DISCO-EB's plain convention
+  ([`9002338`](https://github.com/cosmo-sims/DISCO-CMB/commit/90023388a59bda34c340a820f8a94fa141d509f5))
+
+- Own the cubic spline
+  ([`ea7b623`](https://github.com/cosmo-sims/DISCO-CMB/commit/ea7b6239c79e59dc3567a14b7aca668ed28420a5))
+
+- Pass DISCO-EB's inputs by name
+  ([`647ad5e`](https://github.com/cosmo-sims/DISCO-CMB/commit/647ad5e620c6763180a9d85b19cf8ad21a5e38e7))
+
+- Split discocmb into pipeline stages
+  ([`ae3bf96`](https://github.com/cosmo-sims/DISCO-CMB/commit/ae3bf96a98180bbec2a4d77cd48dd38b6823151b))
+
+- Split the pipeline into steps on a Grid
+  ([`d40f3ee`](https://github.com/cosmo-sims/DISCO-CMB/commit/d40f3ee8125a9936527c657e61b642c6c66ba017))
+
+- Take DISCO-EB cosmologies of a model
+  ([`e235d2f`](https://github.com/cosmo-sims/DISCO-CMB/commit/e235d2fb32ed6711169c009202c0156e00a6b079))
+
+### Testing
+
+- Follow modax's single-precision kernel
+  ([`0bdcd82`](https://github.com/cosmo-sims/DISCO-CMB/commit/0bdcd82bffc56474ee13288fa6023bf6e5bfd7c9))
+
+- Give reionization by z_re
+  ([`e3dedc7`](https://github.com/cosmo-sims/DISCO-CMB/commit/e3dedc71db33b4779fb05b8a38c671042e6fc8aa))
+
+
 ## v0.1.0 (2026-11-11)
 
 - Initial Release
