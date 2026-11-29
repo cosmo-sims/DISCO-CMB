@@ -404,9 +404,12 @@ def test_power_spectra_match_class_with_massive_neutrinos():
 def _kernel_builds() -> int:
     """How many kernels modax has built so far in this process."""
 
-    from modax._generated import make_generated_kernel
+    from modax._generated import make_generated_kernel, make_graph_kernel
 
-    return make_generated_kernel.cache_info().misses
+    return (
+        make_graph_kernel.cache_info().misses
+        + make_generated_kernel.cache_info().misses
+    )
 
 
 @pytest.mark.skipif(not _cuda_available(), reason="numba-CUDA requires a CUDA GPU")
