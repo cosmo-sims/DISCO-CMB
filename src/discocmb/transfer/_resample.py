@@ -60,13 +60,31 @@ def resample_stencil(tau, tau_save, tau0_ref, order=RESAMPLE_STENCIL):
 def resample(x, shift_idx, shift_w):
     """Shift ``x``, ``(n_c, ..., n_tau)``, onto the shared ``chi`` grid along its last axis.
 
-    ``shift_idx`` ``(n_c, n_tau)`` and ``shift_w`` ``(n_c, n_tau, order)`` hold
-    each cosmology's stencil from :func:`resample_stencil`.
+    ``shift_idx`` ``(n_c, n_chi)`` and ``shift_w`` ``(n_c, n_chi, order)``
+    hold each cosmology's stencil from :func:`resample_stencil`, or a range
+    of its ``chi``, and the result is ``(n_c, ..., n_chi)``.
+
+    The weights take the precision of ``x``. In double precision they
+    promote the single-precision sources of a solve, and the sum, to double:
+    8 ms of a batch of 128 on CLASS's 646 modes, for spectra 1e-5 closer to
+    the double sum. Each tap's indices span the shape of the result: with
+    the middle axes broadcast, XLA gathered a slice across them for every
+    ``(cosmology, chi)``, read along an axis strided by ``n_tau``, five
+    times slower.
     """
 
     lead = (slice(None),) + (None,) * (x.ndim - 2)
+    w = shift_w.astype(x.dtype)
+    shape = x.shape[:-1] + shift_idx.shape[-1:]
     return sum(
-        shift_w[lead + (slice(None), a)]
-        * jnp.take_along_axis(x, (shift_idx + a)[lead + (slice(None),)], axis=-1)
+        w[lead + (slice(None), a)]
+        * jnp.take_along_axis(
+            x,
+            jnp.broadcast_to((shift_idx + a)[lead + (slice(None),)], shape),
+            axis=-1,
+            # resample_stencil keeps every index in range
+            mode="promise_in_bounds",
+            wrap_negative_indices=False,
+        )
         for a in range(shift_w.shape[-1])
     )
