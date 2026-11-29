@@ -36,25 +36,11 @@ $\mu\mathrm{K}^2$. `lensed_spectra(cl, grid)` lenses them.
 The three steps, `solve_cmb` and the grid.
 :::
 
-:::{grid-item-card} Computing derivatives
-:link: usage/derivatives
+:::{grid-item-card} Comparison with CLASS
+:link: examples/comparison_with_class
 :link-type: doc
 
-`jax.jacfwd` of the spectra in any cosmological parameter.
-:::
-
-:::{grid-item-card} Lensing the spectra
-:link: usage/spectra
-:link-type: doc
-
-The lensing potential, and the lensed TT, TE, EE and BB.
-:::
-
-:::{grid-item-card} Examples
-:link: examples/batched_cmb_power_spectra
-:link-type: doc
-
-Notebooks, from a batch of spectra to a comparison with CLASS.
+The unlensed, lensed and lensing potential spectra against CLASS.
 :::
 
 ::::
