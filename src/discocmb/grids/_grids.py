@@ -290,7 +290,7 @@ class Operators(NamedTuple):
     limber_weights: LimberWeights  # the Limber multipoles' banded spline weights
     k_chi: jax.Array  # the Limber multipoles' wave numbers
     tables: LensingTables  # the Wigner d-functions of the lensing sums
-    every_ell: jax.Array  # (n_ell, lmax + 1) spline matrix onto every multipole
+    every_ell: jax.Array  # (n_ell, lmax + 1) spline onto every multipole, in dtype
     every_ell_pp: jax.Array  # (n_ell_pp, lmax + 1) the same for the lensing potential
 
 
@@ -406,10 +406,10 @@ class Grid:
         and continues the last two solved ones in the lensing potential (5e-5
         at 1.2 / Mpc).
 
-        ``dtype`` is the precision of the tables. Single precision costs
-        2.6e-4 in ``D_l``, too much for a derivative, which needs
-        ``jnp.float64`` and a short list of ``ells``: the tables grow with
-        the multipoles.
+        ``dtype`` is the precision of the tables, of the spline onto every
+        multipole and of the Limber tilt. Single precision costs 2.6e-4 in
+        ``D_l``, too much for a derivative, which needs ``jnp.float64`` and
+        a short list of ``ells``: the tables grow with the multipoles.
 
         The building takes about 13 s, mostly the Bessel tables on the host.
         ``cache_dir`` keeps the result on disk under a digest of the
@@ -517,7 +517,7 @@ class Grid:
             limber_weights=limber_spline(ells_pp[limber], k_lensing, chi, dtype),
             k_chi=jnp.asarray(limber_k(ells_pp[limber], chi)),
             tables=lensing_tables(lmax, dtype=dtype, beta_max=LENSING_BETA_MAX),
-            every_ell=every_ell_matrix(ells, lmax),
+            every_ell=every_ell_matrix(ells, lmax).astype(dtype),
             every_ell_pp=every_ell_matrix(ells_pp, lmax, power=2),
         )
         if cached is not None:

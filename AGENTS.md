@@ -147,8 +147,8 @@ paper's validation and inference pipeline (moved here on 2026-11-28 from
 its `scripts/common/disco_spectra.py`), and `cmb_power_spectra` merged into
 these steps on `Pipeline`'s numerics. The steps reproduce `Pipeline`'s
 spectra to 5e-7 (unlensed), 3e-6 (lensed) and 1e-15 (`C_l^pp`), with and
-without its inference settings; the differences are the every-ell spline,
-now always in double precision. The paper's scripts compose the steps
+without its inference settings, with the every-ell spline in double (see
+4. for the single-precision steps since). The paper's scripts compose the steps
 (`scripts/common/disco_spectra.py`), and `ns-new/run.py --check-basis 256`
 reproduced its recorded numbers on them.
 
@@ -287,8 +287,15 @@ tests import building blocks from the private modules that define them. `_cosmol
      `(cl, dl)`, each a `Spectra` (`tt, te, ee, pp`) at every l from 0 to
      `grid.lmax`: `weighted_spectra` (single-precision products, 12 ms of a
      batch in double after a transpose) at `grid.ells`, then the spline
-     matrices in double. `cl` is in units of `T_cmb^2`, `dl` in muK^2 (`pp`
-     as `[l(l+1)]^2 C/2pi`). `primordial(k)` is any function, a
+     matrices, `TT, TE, EE`'s in the grid's dtype and `pp`'s in double.
+     The grid's dtype also sets the Limber tilt's (`power_law` takes the
+     precision of `k`), and `resample`'s stencil weights take the
+     sources'. A double operand promotes a product to double, at a 64th of
+     the rate on consumer GPUs. With `v3`'s gathers, banded Limber weights
+     and visibility once per cosmology they took the paper's 128-cosmology
+     validation case from 141 to 120 ms (2026-11-29), its recorded time,
+     and moved the spectra by 1.4e-5. `cl` is in units of `T_cmb^2`, `dl`
+     in muK^2 (`pp` as `[l(l+1)]^2 C/2pi`). `primordial(k)` is any function, a
      `power_law` by default from the cosmologies' `A_s`, `n_s`, `k_p`: the
      paper's nested sampling expands in `n_s`. The E-mode transfer is the
      quadrupole source `S_j2` against a fourth Bessel row

@@ -36,7 +36,7 @@ def power_law(A_s, n_s, k_pivot):
 
     ``A_s``, ``n_s`` and ``k_pivot`` are numbers or ``(n,)``, one per
     cosmology. :func:`cmb_power_spectrum` takes the function as
-    ``primordial``.
+    ``primordial``. The tilt takes the precision of ``k``.
     """
 
     A_s, n_s, k_pivot = (jnp.asarray(v) for v in (A_s, n_s, k_pivot))
@@ -44,7 +44,10 @@ def power_law(A_s, n_s, k_pivot):
     def primordial(k):
         shape = (-1,) + (1,) * (k.ndim - 1)
         row = [jnp.reshape(v, shape) for v in (A_s, n_s, k_pivot)]
-        return row[0] * (k / row[2]) ** (row[1] - 1.0)
+        # The tilt in the precision of k: a double pow per cosmology and point
+        # runs at a 64th of the rate on consumer GPUs.
+        tilt = ((row[1] - 1.0) * jnp.log(k / row[2])).astype(k.dtype)
+        return row[0] * jnp.exp(tilt)
 
     return primordial
 
@@ -90,14 +93,28 @@ def cmb_power_spectrum(transfers, cosmologies, *, primordial=None):
         primordial(k) * ops.lnk_weights,
     )
     k_lensing = jnp.asarray(layout.k_lensing)
+    # The Limber wave numbers in the grid's precision: 1 ms of a batch of 128
+    # in single, where C_l^pp moves by 1e-7.
+    k_chi = ops.k_chi.astype(ops.limber_weights.weights.dtype)
     pp = lensing_potential_spectrum(
         transfers.theta_psi,
         transfers.limber,
         k_lensing,
         primordial(jnp.broadcast_to(k_lensing, (n,) + k_lensing.shape)),
-        primordial(jnp.broadcast_to(ops.k_chi, (n,) + ops.k_chi.shape)),
+        primordial(jnp.broadcast_to(k_chi, (n,) + k_chi.shape)),
     )
-    cl = Spectra(*(c @ ops.every_ell for c in nodes), pp @ ops.every_ell_pp)
+    # The spline onto every multipole in the grid's precision, as the lensing
+    # reads the spectra: in double the product ran at a 64th of the rate on
+    # consumer GPUs, 0.6 ms of a batch of 128 (5e-8 of the peak).
+    every = ops.every_ell
+    hi = jax.lax.Precision.HIGHEST
+    cl = Spectra(
+        *(
+            jnp.matmul(c.astype(every.dtype), every, precision=hi).astype(jnp.float64)
+            for c in nodes
+        ),
+        pp @ ops.every_ell_pp,
+    )
     ell = jnp.arange(ops.every_ell.shape[1], dtype=jnp.float64)
     llp1 = ell * (ell + 1.0) / (2.0 * jnp.pi)
     norm = (_parameter(batch, "T_cmb") * 1.0e6) ** 2
