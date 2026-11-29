@@ -19,29 +19,42 @@
 :end-before: <!-- end:quickstart -->
 ```
 
-`cl` and `dl` each hold the `tt`, `te` and `ee` spectra with shape
-`(n_cosmologies, n_ell)`. `cl` is dimensionless and `dl` is
-$\ell(\ell+1)C_\ell/2\pi$ in $\mu\mathrm{K}^2$. Pass `lensing_potential_ells`
-to get the lensing potential as a fourth result, and `lensed_spectra` lenses
-the spectra.
+`cl` and `dl` are `Spectra` with the `tt`, `te`, `ee` and lensing potential
+`pp` spectra, each of shape `(n_cosmologies, lmax + 1)` from $\ell = 0$.
+`cl` is dimensionless and `dl` is $\ell(\ell+1)C_\ell/2\pi$ in
+$\mu\mathrm{K}^2$. `lensed_spectra(cl, grid)` lenses them.
 
-## Further reading
+## Where to go next?
 
 ::::{grid} 1 2 2 2
 :gutter: 3
 
-:::{grid-item-card} How it works
-:link: pipeline
+:::{grid-item-card} Computing a batch of spectra
+:link: usage/spectra
 :link-type: doc
 
-The four steps from the Einstein-Boltzmann solve to the lensed spectra.
+The three steps, `solve_cmb` and the grid.
 :::
 
-:::{grid-item-card} API reference
-:link: api/reference
+:::{grid-item-card} Computing derivatives
+:link: usage/derivatives
 :link-type: doc
 
-The public API and the building blocks of each stage.
+`jax.jacfwd` of the spectra in any cosmological parameter.
+:::
+
+:::{grid-item-card} Lensing the spectra
+:link: usage/spectra
+:link-type: doc
+
+The lensing potential, and the lensed TT, TE, EE and BB.
+:::
+
+:::{grid-item-card} Examples
+:link: examples/batched_cmb_power_spectra
+:link-type: doc
+
+Notebooks, from a batch of spectra to a comparison with CLASS.
 :::
 
 ::::
@@ -50,14 +63,36 @@ The public API and the building blocks of each stage.
 :hidden:
 
 Quickstart <self>
-pipeline
+motivations
+design
 development
 acknowledgement
 ```
 
 ```{toctree}
 :hidden:
+:caption: Usage
+
+usage/spectra
+usage/derivatives
+```
+
+```{toctree}
+:hidden:
+:caption: Examples
+
+examples/batched_cmb_power_spectra
+examples/comparison_with_class
+examples/planck_2018_inference
+```
+
+```{toctree}
+:hidden:
 :caption: API Reference
 
-api/reference
+api/sources
+api/grids
+api/transfer
+api/spectra
+api/lensing
 ```

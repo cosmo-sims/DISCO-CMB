@@ -47,7 +47,7 @@ and explains how the pipeline fits together.
 
 <!-- start:install -->
 
-DISCO-CMB needs an NVIDIA GPU. Install it from PyPI, which brings DISCO-EB with it:
+DISCO-CMB needs an NVIDIA GPU. Install it from PyPI, which also installs DISCO-EB:
 
 ```bash
 pip install "disco-cmb[cuda13]"   # or [cuda12], which Python 3.10 needs
@@ -59,11 +59,11 @@ pip install "disco-cmb[cuda13]"   # or [cuda12], which Python 3.10 needs
 
 <!-- start:quickstart -->
 
-This example computes the unlensed spectra of three flat LCDM cosmologies that differ in their spectral index. A cosmology is an instance of a DISCO-EB model, and a batch a list of one model's. The grids come from a fiducial cosmology once, and every later batch reuses them:
+This example computes the spectra of three flat LCDM cosmologies that differ in their spectral index. A cosmology is an instance of a DISCO-EB model, and a batch of cosmologies is a list of such instances. `Grid` holds the wave modes, save times and multipoles, shaped by a fiducial cosmology, with the tables the projection needs. `solve_cmb` computes the unlensed spectra of a batch on it:
 
 ```python
 from discoeb import LCDM
-from discocmb import Grids, cmb_power_spectra
+from discocmb import Grid, solve_cmb
 
 planck = LCDM.from_density_parameters(
     Omega_m=0.3144,
@@ -77,9 +77,9 @@ planck = LCDM.from_density_parameters(
 )
 batch = [planck.replace(n_s=n_s) for n_s in (0.95, 0.966, 0.98)]
 
-grids = Grids.from_fiducial(planck)
-ells, cl, dl = cmb_power_spectra(batch, grids=grids)
-dl.tt  # (3, n_ell) in muK^2
+grid = Grid.from_fiducial(planck)
+ells, cl, dl = solve_cmb(batch, grid=grid)
+dl.tt  # (3, 3401) in muK^2, from l = 0
 ```
 
 <!-- end:quickstart -->
