@@ -48,13 +48,10 @@ For many directions, `split_derivatives=True` allows the work to be distributed 
 
 ## Derived quantities
 
-For any parameters constant for a cosmology, but derived from other parameters rather than being specified upfront, `derived_parameters` gives their values and `replace` sets them like any other parameter. For example, the physical density of photons $\omega_\gamma$ is derived from the CMB temperature $T_\mathrm{CMB}$, and can be used to compute derivatives of the spectra with respect to it:
+Parameters derived from others rather than specified upfront work the same way: the cosmology reads their value, and `replace` sets it. For example, the physical density of photons $\omega_\gamma$ is derived from the CMB temperature $T_\mathrm{CMB}$:
 
 ```python
-from discoeb import derived_parameters
-
-omega_g = derived_parameters(planck)["omega_g"][0]
-dtt = jax.jacfwd(lambda omega_g: tt(planck.replace(omega_g=omega_g)))(omega_g)
+dtt = jax.jacfwd(lambda omega_g: tt(planck.replace(omega_g=omega_g)))(planck.omega_g)
 ```
 
 A value set this way stays when the parameters it is derived from change.

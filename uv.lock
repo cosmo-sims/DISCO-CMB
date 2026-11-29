@@ -1553,9 +1553,9 @@ docs = [
 
 [package.metadata]
 requires-dist = [
-    { name = "disco-eb", specifier = ">=2.4.0" },
-    { name = "disco-eb", extras = ["cuda12"], marker = "extra == 'cuda12'", specifier = ">=2.4.0" },
-    { name = "disco-eb", extras = ["cuda13"], marker = "extra == 'cuda13'", specifier = ">=2.4.0" },
+    { name = "disco-eb", specifier = ">=2.5.0" },
+    { name = "disco-eb", extras = ["cuda12"], marker = "extra == 'cuda12'", specifier = ">=2.5.0" },
+    { name = "disco-eb", extras = ["cuda13"], marker = "extra == 'cuda13'", specifier = ">=2.5.0" },
     { name = "numpy" },
     { name = "scipy" },
 ]
@@ -1588,7 +1588,7 @@ docs = [
 
 [[package]]
 name = "disco-eb"
-version = "2.4.0"
+version = "2.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jax", version = "0.6.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -1601,9 +1601,9 @@ dependencies = [
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "typing-extensions", marker = "python_full_version < '3.11'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/61/98/a256efe5ee505504ce477995a4d16fc926403fb8a0682fdaac9f46f2e1fd/disco_eb-2.4.0.tar.gz", hash = "sha256:d2e1eb2820080a17ae7e26ce441fd054065eb59a1b904a5d06bd92010d0664fe", size = 118689, upload-time = "2026-11-29T15:57:52.043Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/dd/89/d8067fbe50ddbb182c099323dcd6aefc7928317ca5cc8357a45905eb8c55/disco_eb-2.5.0.tar.gz", hash = "sha256:d365a6c0187346e6b0b73cfa52dad6020cddee3b4a63662abc3f76d8590e6eee", size = 118998, upload-time = "2026-11-29T16:25:10.943Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/55/1f/37fbbb8de20e266c4ed793b78fa816bf7861a0a562e7da8f830496a5c627/disco_eb-2.4.0-py3-none-any.whl", hash = "sha256:de8afe8f7624af08a83e47c178854a2f192818f3b861aac89ed32253b9482826", size = 83745, upload-time = "2026-11-29T15:57:50.893Z" },
+    { url = "https://files.pythonhosted.org/packages/bd/c0/81d31ef45000802661f718f508da5125c035946c432cd7187720d4a63eba/disco_eb-2.5.0-py3-none-any.whl", hash = "sha256:f69c759b6167a05da948c428e8d38ef91004c4d348fe938daa63afeaa1130d29", size = 83980, upload-time = "2026-11-29T16:25:09.723Z" },
 ]
 
 [package.optional-dependencies]
