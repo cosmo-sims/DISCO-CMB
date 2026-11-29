@@ -5,6 +5,38 @@ Releases are cut by python-semantic-release from the Conventional Commits on
 
 <!-- version list -->
 
+## v0.2.1 (2026-11-29)
+
+### Documentation
+
+- Point the shared cosmologies at helpers.py
+  ([`5086e8a`](https://github.com/cosmo-sims/DISCO-CMB/commit/5086e8a0d951ba2a1dc4629c21ebaffb7e686915))
+
+### Performance Improvements
+
+- Band the Limber weights
+  ([`476de05`](https://github.com/cosmo-sims/DISCO-CMB/commit/476de0528f8e43cec9950cb15723b9a6f89439c7))
+
+- Form the visibility once per cosmology
+  ([`5199688`](https://github.com/cosmo-sims/DISCO-CMB/commit/519968879dd865bd214f686f0fff6d2e63dacc09))
+
+- Gather the chi stencil in the sources' type
+  ([`dcabf11`](https://github.com/cosmo-sims/DISCO-CMB/commit/dcabf11ffc58d079cef785b129a63bb4ecd2abf6))
+
+- Spline and tilt in the grid's precision
+  ([`c110eb4`](https://github.com/cosmo-sims/DISCO-CMB/commit/c110eb41730bd4328c417de9b6d444bd794aaeb8))
+
+### Refactoring
+
+- Drop the spline's NaN fill, tables.lmax
+  ([`ef2bd83`](https://github.com/cosmo-sims/DISCO-CMB/commit/ef2bd8314d425351eb8bc1cf6f211160a00fd85d))
+
+### Testing
+
+- Count DISCO-EB's graph kernels
+  ([`09980e6`](https://github.com/cosmo-sims/DISCO-CMB/commit/09980e68326eabdbe01ad3d0c66c976203befe63))
+
+
 ## v0.2.0 (2026-11-29)
 
 ### Bug Fixes

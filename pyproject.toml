@@ -1,6 +1,6 @@
 [project]
 name = "disco-cmb"
-version = "0.2.0"
+version = "0.2.1"
 description = "CMB angular power spectra on the GPU from DISCO-EB's Einstein-Boltzmann solve"
 readme = "README.md"
 requires-python = ">=3.10"
