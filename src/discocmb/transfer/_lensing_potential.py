@@ -40,7 +40,8 @@ def lensing_transfer(
     * ``chi_star``: distance to each visibility peak ``(n_c,)``.
     * ``operator``: :func:`~discocmb.grids.exact_lensing_operator` for the
       exact multipoles.
-    * ``limber_weights``, ``k_chi``: :func:`~discocmb.grids.limber_spline`
+    * ``limber_weights``, ``k_chi``: the banded weights of
+      :func:`~discocmb.grids.limber_spline`
       and :func:`~discocmb.grids.limber_k` for the Limber multipoles.
 
     ``theta_psi`` is the exact transfer function ``Theta_l(k)`` at the solved
@@ -58,12 +59,19 @@ def lensing_transfer(
     theta = jnp.einsum(
         "ckj,lkj->clk", source.astype(operator.dtype), operator, precision=hi
     ).astype(jnp.float64)
-    source_at = jnp.einsum(
-        "ljk,ckj->clj",
-        limber_weights,
-        source.astype(limber_weights.dtype),
-        precision=hi,
-    ).astype(jnp.float64)
+    # The Limber sum reads each point's window of modes: (c, n_ell * width, chi).
+    start, band = limber_weights
+    n_ell, width, n_chi = band.shape
+    rows = (start[:, None, :] + jnp.arange(width)[None, :, None]).reshape(-1, n_chi)
+    picked = jnp.take_along_axis(
+        source.astype(band.dtype),
+        jnp.broadcast_to(rows[None], (source.shape[0],) + rows.shape),
+        axis=1,
+        mode="promise_in_bounds",
+        wrap_negative_indices=False,
+    )
+    picked = picked.reshape(source.shape[0], n_ell, width, n_chi)
+    source_at = jnp.sum(picked * band[None], axis=2).astype(jnp.float64)
     chi_safe = jnp.where(chi > 0.0, chi, 1.0)
     dchi = trapezoid_weights(chi, jnp)
     limber = jnp.where(

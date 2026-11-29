@@ -21,6 +21,7 @@ from .._cosmology import as_cosmologies, fiducial
 from .._numerics import curvature_band, trapezoid_weights
 from ..sources._component import K_MAX_CMB
 from ._operators import (
+    LimberWeights,
     every_ell_matrix,
     exact_lensing_operator,
     k_band,
@@ -286,7 +287,7 @@ class Operators(NamedTuple):
     bessel: tuple  # chunks of the (n_k_fine, n_ell, 3, n_save) Bessel table
     bessel_e: tuple  # chunks of the (n_k_fine, n_ell, n_save) E-mode table
     lensing_exact: jax.Array  # the exact multipoles' j_l(k chi) table
-    limber_weights: jax.Array  # the Limber multipoles' spline weights
+    limber_weights: LimberWeights  # the Limber multipoles' banded spline weights
     k_chi: jax.Array  # the Limber multipoles' wave numbers
     tables: LensingTables  # the Wigner d-functions of the lensing sums
     every_ell: jax.Array  # (n_ell, lmax + 1) spline matrix onto every multipole

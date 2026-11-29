@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import os
 from concurrent.futures import ThreadPoolExecutor
+from typing import NamedTuple
 
 import jax
 import jax.numpy as jnp
@@ -271,10 +272,35 @@ def limber_k(ells, chi):
     return (np.asarray(ells, dtype=np.float64)[:, None] + 0.5) / chi_safe[None, :]
 
 
-def limber_spline(ells, k_values, chi, dtype=jnp.float32):
-    """Return ``(n_ell, n_chi, n_k)`` cubic spline weights in ``ln k`` from the modes to ``k = (l + 1/2) / chi``.
+class LimberWeights(NamedTuple):
+    """The Limber integral's spline weights, a window of the modes per multipole and distance.
 
-    Targets outside the modes get zero weight.
+    ``start`` ``(n_ell, n_chi)`` is each window's first mode and ``weights``
+    ``(n_ell, width, n_chi)`` its weights, mode ``start + m`` for row ``m``
+    (:func:`limber_spline`).
+    """
+
+    start: jax.Array
+    weights: jax.Array
+
+
+LIMBER_BAND_TOLERANCE = 1.0e-7
+"""What the windows of :class:`LimberWeights` leave out of a row: at most
+this fraction of its largest weight, single-precision rounding."""
+
+
+def limber_spline(
+    ells, k_values, chi, dtype=jnp.float32, tolerance=LIMBER_BAND_TOLERANCE
+):
+    """Return the cubic spline weights in ``ln k`` from the modes to ``k = (l + 1/2) / chi``, a :class:`LimberWeights`.
+
+    Targets outside the modes get zero weight. A natural spline's weights
+    fall off geometrically away from the target's interval, so a window of
+    the modes about it holds every weight larger than ``tolerance`` of the
+    largest. The windows share one width, and the Limber sum reads that many
+    modes per point in place of every mode. As a dense ``(n_ell, n_chi,
+    n_k)`` product batched over ``chi`` it read the source across the modes,
+    4.6 ms of a batch of 128 cosmologies.
     """
 
     k_values = np.asarray(k_values, dtype=np.float64)
@@ -285,11 +311,28 @@ def limber_spline(ells, k_values, chi, dtype=jnp.float32):
     weights = Spline(jnp.log(jnp.asarray(k_values)), jnp.eye(len(k_values))).evaluate(
         lnk_t.ravel()
     )
-    weights = (
-        weights.reshape(len(ells), len(chi), len(k_values))
-        * jnp.asarray(inside)[..., None]
+    dense = np.asarray(weights).reshape(len(ells), len(chi), len(k_values))
+    return _limber_band(dense * inside[..., None], tolerance, dtype)
+
+
+def _limber_band(dense, tolerance, dtype):
+    """The windows of ``dense`` ``(n_ell, n_chi, n_k)``, each the shortest that leaves out at most ``tolerance`` of its row's largest weight."""
+
+    n_k = dense.shape[-1]
+    size = np.abs(dense)
+    largest = size.max(axis=-1, keepdims=True)
+    allowed = 0.5 * tolerance * largest
+    # first mode whose weights from the left exceed the allowance, last from the right
+    left = np.argmax(np.cumsum(size, axis=-1) > allowed, axis=-1)
+    right = n_k - 1 - np.argmax(np.cumsum(size[..., ::-1], axis=-1) > allowed, axis=-1)
+    live = largest[..., 0] > 0.0
+    width = int(np.max(np.where(live, right - left + 1, 1)))
+    start = np.clip(np.where(live, left, 0), 0, n_k - width)
+    band = np.take_along_axis(dense, start[..., None] + np.arange(width), axis=-1)
+    return LimberWeights(
+        jnp.asarray(start, dtype=jnp.int32),
+        jnp.asarray(np.moveaxis(band, -1, 1), dtype=dtype),
     )
-    return weights.astype(dtype)
 
 
 def every_ell_matrix(ells, lmax: int, power: int = 1):
