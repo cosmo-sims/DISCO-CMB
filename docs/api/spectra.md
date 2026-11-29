@@ -1,9 +1,5 @@
 # Spectra
 
-`discocmb.spectra` integrates the {doc}`transfer` functions over the wave
-modes against a primordial spectrum, and holds `solve_cmb`, which runs
-every step.
-
 ```{eval-rst}
 .. automodule:: discocmb.spectra
    :no-members:

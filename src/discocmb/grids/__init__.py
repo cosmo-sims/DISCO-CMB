@@ -1,4 +1,6 @@
-"""Grids for a CMB computation, shaped by a fiducial cosmology, and the operators on them.
+"""
+:mod:`discocmb.grids` provides helpers for building the wave-number, time and multipole grids over which the E-B
+integration is performed, and the Bessel and Wigner tables on those grids.
 
 The sources vary most at recombination and on the sound-horizon scale in
 ``tau``, and at the acoustic and Silk damping scales in ``k``.

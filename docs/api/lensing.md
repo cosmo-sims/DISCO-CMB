@@ -1,8 +1,5 @@
 # Lensing
 
-`discocmb.lensing` lenses the unlensed {doc}`spectra` with the lensing
-potential spectrum they carry and the Wigner tables of the {doc}`grids`.
-
 ```{eval-rst}
 .. automodule:: discocmb.lensing
    :no-members:

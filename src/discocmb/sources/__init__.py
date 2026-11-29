@@ -1,4 +1,5 @@
-"""CMB temperature and polarization source functions, kept by DISCO-EB's solve.
+"""
+:mod:`discocmb.sources` implements the line-of-sight sources that are passed to DISCO-EB for computation on-the-fly alongside the E-B integration.
 
 Line-of-sight integration (Seljak & Zaldarriaga 1996, :mod:`discocmb.transfer`)
 builds today's anisotropy from a few local sources. They combine the

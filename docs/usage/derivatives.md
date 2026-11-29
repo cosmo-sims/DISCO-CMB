@@ -46,12 +46,10 @@ dtt = jax.jacfwd(lambda omega_c: tt(planck.replace(omega_c=omega_c)))(planck.ome
 
 For many directions, `split_derivatives=True` allows the work to be distributed across multiple GPU threads, with each thread handling a subset of the derivatives.
 
-## Derived quantities
-
-Parameters derived from others rather than specified upfront work the same way: the cosmology reads their value, and `replace` sets it. For example, the physical density of photons $\omega_\gamma$ is derived from the CMB temperature $T_\mathrm{CMB}$:
+Parameters derived from others rather than specified upfront work the same way. For example, the physical density of photons $\omega_\gamma$ is derived from the CMB temperature $T_\mathrm{CMB}$:
 
 ```python
 dtt = jax.jacfwd(lambda omega_g: tt(planck.replace(omega_g=omega_g)))(planck.omega_g)
 ```
 
-A value set this way stays when the parameters it is derived from change.
+Note that a value set this way stays fixed when the parameters it is derived from change.

@@ -1,7 +1,9 @@
-"""CMB power spectra from the transfer functions, and :func:`solve_cmb`, which runs every step.
+"""
+:mod:`discocmb.spectra` integrates the transfer functions over wave
+modes against a primordial spectrum.
 
 The transfer functions of :mod:`discocmb.transfer` and the primordial
-curvature spectrum give
+curvature spectrum give:
 
     ``C_l^{XY} = 4 pi int dln k  P_R(k) X_l(k) Y_l(k)``,   ``P_R = A_s (k/k_p)^{n_s - 1}``
 

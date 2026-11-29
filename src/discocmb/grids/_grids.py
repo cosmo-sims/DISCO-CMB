@@ -387,7 +387,7 @@ class Grid:
         dtype=jnp.float32,
         cache_dir: str | None = None,
     ) -> Grid:
-        """Return the grid and operators shaped by ``cosmology``, one DISCO-EB cosmology.
+        """Return the grid and operators appropriate for the given ``cosmology``.
 
         Nearby cosmologies share where their sources vary, so one fiducial's
         grid serves a batch, and every batch of an inference loop.

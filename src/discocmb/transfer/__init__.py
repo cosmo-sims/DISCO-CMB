@@ -1,4 +1,5 @@
-"""Line-of-sight integration into the temperature, E-mode and lensing potential transfer functions.
+"""
+Implements the line-of-sight integration of sources into the temperature, E-mode and lensing potential transfer functions.
 
 Instead of following the photon hierarchy to ``l ~ 2500``, one integral of the
 sources (:mod:`discocmb.sources`) against spherical Bessel functions gives the

@@ -1,13 +1,9 @@
-"""Weak lensing of the CMB temperature and polarization spectra.
+"""
+Implements weak lensing of the CMB temperature and polarization spectra.
 
-This stage lenses the spectra. The lensing potential spectrum it needs
-comes from two earlier stages, its transfer function from
-:mod:`discocmb.transfer` and its spectrum from :mod:`discocmb.spectra`,
-and the Wigner tables from :mod:`discocmb.grids`.
-
-1. **Lensing potential spectrum** ``C_l^{psi psi}``, from the Weyl potential
-   the kernel saves (the fourth source channel of :mod:`discocmb.sources`).
-   The lensing potential integrates the Weyl potential along the line of
+1. **Lensing potential spectrum** ``C_l^{psi psi}``, comes from the Weyl potential
+   (the fourth source channel of :mod:`discocmb.sources`).
+   The lensing potential is computed by integrating the Weyl potential along the line of
    sight (Lewis & Challinor 2006, eq. 4.6, CAMB's ``sources(3)``):
 
    ``psi(n) = -2 int_0^{chi_*} dchi (chi_* - chi) / (chi chi_*) phi_W(chi n, tau_0 - chi)``,
@@ -20,12 +16,12 @@ and the Wigner tables from :mod:`discocmb.grids`.
    product per cosmology (:func:`~discocmb.grids.exact_lensing_operator`,
    :func:`~discocmb.transfer.lensing_transfer`).
 
-2. **Lensed spectra**, by the full-sky correlation-function method of
-   Challinor & Lewis (2005, Phys. Rev. D 71, 103010) in the form of CAMB's
-   ``CorrFuncFullSky``. It keeps the isotropic part of the deflection to all
+2. **Lensed spectra** are computed using the full-sky correlation-function method of
+   Challinor & Lewis (2005, Phys. Rev. D 71, 103010), as per CAMB's
+   ``CorrFuncFullSky``. We keep the isotropic part of the deflection to all
    orders, ``F_l = exp(-l(l+1) sigma^2/2)``, and the anisotropic part to
    second order in ``c_l = l(l+1) C_gl,2 / 2``. With ``b_l = (2l+1)/(4pi)``
-   the lensed correlation functions are
+   the lensed correlation functions areL
 
    ``xi   = sum_l b_l C_l^TT F_l [d_00 + c_l d_{1-1} + c_l^2/4 (d_00 + d_{2-2})]``,
    ``xi_+ = sum_l b_l C_l^EE F_l [d_22 + c_l d_13 + c_l^2/4 (d_22 + d_04)]``,
