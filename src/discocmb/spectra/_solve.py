@@ -8,9 +8,9 @@ import discoeb as eb
 import numpy as np
 
 from .._cosmology import as_cosmologies, cosmology_of, fiducial
-from ..grids import Grid
-from ..sources import LineOfSightSources, error_weights
-from ..transfer import transfer_functions
+from ..grids._grids import Grid
+from ..sources._component import LineOfSightSources, error_weights
+from ..transfer._transfer_functions import transfer_functions
 from ._spectrum import cmb_power_spectrum
 
 

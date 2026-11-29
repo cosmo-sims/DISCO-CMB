@@ -8,7 +8,8 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from ..sources import LineOfSightSources, weighted_channels
+from ..sources._channels import weighted_channels
+from ..sources._component import LineOfSightSources
 from ._lensing_potential import lensing_transfer
 from ._projection import project
 from ._resample import resample_stencil

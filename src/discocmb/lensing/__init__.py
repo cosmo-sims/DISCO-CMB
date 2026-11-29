@@ -58,6 +58,6 @@ and the Wigner tables from :mod:`discocmb.grids`.
    ``l = 2500``).
 """
 
-from ._lensed import LensedSpectra, lens, lensed_spectra
+from ._lensed import LensedSpectra, lensed_spectra
 
-__all__ = ["LensedSpectra", "lens", "lensed_spectra"]
+__all__ = ["LensedSpectra", "lensed_spectra"]

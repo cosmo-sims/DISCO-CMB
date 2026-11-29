@@ -37,24 +37,6 @@ overshot ``kappa'`` by 0.2 percent through recombination and lowered
 ``C_l`` by 0.5 percent.
 """
 
-from ._channels import cmb_sources, visibility, weighted_channels
-from ._component import (
-    K_MAX_CMB,
-    LENSING_RADIATION_WEIGHT,
-    POLARIZATION_WEIGHT_K,
-    POLARIZATION_WEIGHT_MAX,
-    LineOfSightSources,
-    error_weights,
-)
+from ._component import LineOfSightSources, error_weights
 
-__all__ = [
-    "K_MAX_CMB",
-    "LENSING_RADIATION_WEIGHT",
-    "POLARIZATION_WEIGHT_K",
-    "POLARIZATION_WEIGHT_MAX",
-    "LineOfSightSources",
-    "cmb_sources",
-    "error_weights",
-    "visibility",
-    "weighted_channels",
-]
+__all__ = ["LineOfSightSources", "error_weights"]

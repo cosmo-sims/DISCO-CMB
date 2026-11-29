@@ -73,30 +73,7 @@ html_theme_options = {
     "show_toc_level": 2,
 }
 
-# -- Constants re-exported by the stages ---------------------------------------
-
-# A stage's constants carry their docstrings in its private module, where
-# autodoc does not look when it documents them under the stage's name. It
-# then shows the docstring of the value's type, such as float's. This hook
-# reads the docstring from the private module that defines the constant.
-
-import importlib
-import pkgutil
-
-from sphinx.pycode import ModuleAnalyzer
-
-
-def _constant_docstring(app, what, name, obj, options, lines):
-    if what != "data":
-        return
-    package_name, _, attr = name.rpartition(".")
-    package = importlib.import_module(package_name)
-    for info in pkgutil.iter_modules(getattr(package, "__path__", [])):
-        analyzer = ModuleAnalyzer.for_module(f"{package_name}.{info.name}")
-        docstring = analyzer.find_attr_docs().get(("", attr))
-        if docstring is not None:
-            lines[:] = list(docstring)
-            return
+# -- NamedTuple fields -----------------------------------------------------------
 
 
 def _skip_field_alias(app, what, name, obj, skip, options):
@@ -107,5 +84,4 @@ def _skip_field_alias(app, what, name, obj, skip, options):
 
 
 def setup(app):
-    app.connect("autodoc-process-docstring", _constant_docstring)
     app.connect("autodoc-skip-member", _skip_field_alias)

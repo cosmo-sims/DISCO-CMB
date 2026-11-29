@@ -19,7 +19,7 @@ from jax.tree_util import register_pytree_node_class
 
 from .._cosmology import as_cosmologies, fiducial
 from .._numerics import curvature_band, trapezoid_weights
-from ..sources import K_MAX_CMB
+from ..sources._component import K_MAX_CMB
 from ._operators import (
     every_ell_matrix,
     exact_lensing_operator,

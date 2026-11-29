@@ -6,7 +6,7 @@ import jax
 import jax.numpy as jnp
 
 from .._numerics import banded
-from ..sources import cmb_sources
+from ..sources._channels import cmb_sources
 from ._resample import resample
 
 

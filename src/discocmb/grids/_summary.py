@@ -10,7 +10,8 @@ from discoeb import A_START, H100
 from scipy import integrate
 
 from .._cosmology import cosmology_of
-from ..sources import LineOfSightSources, error_weights, visibility
+from ..sources._channels import visibility
+from ..sources._component import LineOfSightSources, error_weights
 
 SUMMARY_GRID = 2048
 """Points of the uniform ``log tau`` grid that the grid summary samples the opacity on."""

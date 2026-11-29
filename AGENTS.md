@@ -20,7 +20,7 @@ every parameter of the cosmologies, in forward mode (`jax.jvp`,
 of `solve_cmb` through `lensed_spectra` matches `jax.jacfwd` to 3e-5,
 2026-11-29), or in columns of the parameter
 row the model derives from its parameters, which `cosmology.replace` sets
-(disco-eb 2.4.0, which removed `solve_eb(inputs=)`; `eb.derived_parameters`
+(disco-eb 2.4.0, which removed `solve_eb(inputs=)`; read as attributes since 2.5.0; `eb.derived_parameters`
 gives a cosmology's columns; the derivative test sets the five densities). DISCO-EB integrates in the scale factor with no
 background pass (2026-11-17), so nothing here reads a background function:
 the conformal time is a kept state, `tau` (the seventh of `LineOfSightSources.keep`),
@@ -149,7 +149,8 @@ now always in double precision. The paper's scripts compose the steps
 reproduced its recorded numbers on them.
 
 Each step is a subpackage of private `_` modules whose `__init__.py` exports
-its building blocks, which the tests import. `_cosmology.py` and
+only the names the API pages document (2026-11-29); other stages and the
+tests import building blocks from the private modules that define them. `_cosmology.py` and
 `_numerics.py` serve every stage. Imports run one way: `grids` imports
 `sources`, `transfer` imports `sources`, `spectra` imports `grids`,
 `transfer` and `sources`, and `lensing` imports nothing of the package.

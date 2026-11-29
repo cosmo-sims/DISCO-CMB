@@ -241,8 +241,9 @@ def test_projection_reproduces_the_bessel_transfer_of_a_delta_source():
     from scipy import special
 
     from discocmb._numerics import curvature_band
-    from discocmb.grids import projection_tables
-    from discocmb.transfer import project, resample, resample_stencil
+    from discocmb.grids._operators import projection_tables
+    from discocmb.transfer._projection import project
+    from discocmb.transfer._resample import resample, resample_stencil
 
     tau0, tau_rec, width = 300.0, 100.0, 0.05
     tau = np.linspace(tau_rec - 20.0 * width, tau_rec + 20.0 * width, 4001)
@@ -731,7 +732,7 @@ def test_massive_neutrinos_are_out_of_step_control():
     from discoeb import LCDM_MNU
 
     from discocmb import error_weights
-    from discocmb.sources import K_MAX_CMB, LENSING_RADIATION_WEIGHT
+    from discocmb.sources._component import K_MAX_CMB, LENSING_RADIATION_WEIGHT
 
     weights = error_weights(LCDM_MNU)
     psi = [n for n in LCDM_MNU.state_names() if n.startswith("psi_")]

@@ -96,8 +96,8 @@ def test_lensed_spectra_match_class_convolution():
     import jax
     import jax.numpy as jnp
 
-    from discocmb.grids import lensing_tables
-    from discocmb.lensing import lens
+    from discocmb.grids._wigner import lensing_tables
+    from discocmb.lensing._lensed import lens
 
     jax.config.update("jax_enable_x64", True)
     unlensed, lensed = _class_spectra(_perturbed_cosmologies(1)[0])

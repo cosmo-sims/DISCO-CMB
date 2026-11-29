@@ -18,19 +18,6 @@ the cosmologies' parameters.
 """
 
 from ._solve import solve_cmb
-from ._spectrum import (
-    Spectra,
-    cmb_power_spectrum,
-    lensing_potential_spectrum,
-    power_law,
-    weighted_spectra,
-)
+from ._spectrum import Spectra, cmb_power_spectrum, power_law
 
-__all__ = [
-    "Spectra",
-    "cmb_power_spectrum",
-    "lensing_potential_spectrum",
-    "power_law",
-    "solve_cmb",
-    "weighted_spectra",
-]
+__all__ = ["Spectra", "cmb_power_spectrum", "power_law", "solve_cmb"]

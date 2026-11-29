@@ -31,17 +31,6 @@ FFTLog lost against the table contraction: it needs 32768 log-spaced points
 to resolve recombination and costs ten times more.
 """
 
-from ._lensing_potential import lensing_transfer
-from ._projection import project
-from ._resample import RESAMPLE_STENCIL, resample, resample_stencil
 from ._transfer_functions import Transfers, transfer_functions
 
-__all__ = [
-    "RESAMPLE_STENCIL",
-    "Transfers",
-    "lensing_transfer",
-    "project",
-    "resample",
-    "resample_stencil",
-    "transfer_functions",
-]
+__all__ = ["Transfers", "transfer_functions"]
