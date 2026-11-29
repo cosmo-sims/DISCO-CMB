@@ -20,7 +20,6 @@ class LensingTables(NamedTuple):
     taper.
     """
 
-    lmax: int
     x: jax.Array  # (n,) cos(beta)
     weights: jax.Array  # (n,) quadrature weight times the taper
     d00: jax.Array
@@ -136,7 +135,6 @@ def lensing_tables(
     tables = [_wigner_d(m, mp, x, lmax) for m, mp in D_TABLES]
     one_minus_d11 = 1.0 - tables[D_TABLES.index((1, 1))]
     return LensingTables(
-        lmax,
         jnp.asarray(x, dtype=jnp.float64),
         jnp.asarray(w, dtype=jnp.float64),
         *(jnp.asarray(table, dtype=dtype) for table in tables),

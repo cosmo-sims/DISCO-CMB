@@ -13,7 +13,6 @@ import functools
 import jax
 import jax.numpy as jnp
 import numpy as np
-from jax.tree_util import register_pytree_node_class
 
 CACHE_SIZE = 2
 """Number of argument sets whose results an :func:`array_cache` keeps."""
@@ -61,7 +60,6 @@ def trapezoid_weights(x, xp=np):
     return xp.pad(half, (0, 1)) + xp.pad(half, (1, 0))
 
 
-@register_pytree_node_class
 class Spline:
     def __init__(
         self,
@@ -82,15 +80,8 @@ class Spline:
         xin = xin.reshape(xin.shape[0], -1)
         yin = yin.reshape(yin.shape[0], -1)
 
-        # Forward-fill trailing NaNs. Filled x grows by 1 percent per point to
-        # stay increasing.
-        def _fill_forward(last_observed_yi, yi, fac):
-            yi = jnp.where(jnp.isnan(yi), last_observed_yi * fac, yi)
-            return yi, yi
-
-        n = yin.shape[0]
-        _, y = jax.lax.scan(lambda c, v: _fill_forward(c, v, 1.0), yin[0], yin)
-        _, x = jax.lax.scan(lambda c, v: _fill_forward(c, v, 1.01), xin[0], xin)
+        x, y = xin, yin
+        n = y.shape[0]
 
         if n < 2:
             raise ValueError("There must be at least two data points.")
@@ -149,17 +140,6 @@ class Spline:
 
         self._n_ = n
         self._x_, self._y_, self._S_full_ = x, y, S_full
-
-    # pytree flattening
-    def tree_flatten(self):
-        return (self._x_, self._y_, self._S_full_), {"n": self._n_}
-
-    @classmethod
-    def tree_unflatten(cls, aux_data, children):
-        obj = cls.__new__(cls)  # skip __init__
-        obj._x_, obj._y_, obj._S_full_ = children
-        obj._n_ = aux_data["n"]
-        return obj
 
     def _find_index(self, x_new):
         """Return the interval index ``i`` with ``x[i] <= x_new < x[i+1]``, clipped to the grid."""

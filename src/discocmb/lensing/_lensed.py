@@ -27,9 +27,7 @@ def _lensed_one(cl_tt, cl_te, cl_ee, cl_pp, tables):
 
     hi = jax.lax.Precision.HIGHEST
     dtype = tables.d00.dtype
-    ell = jnp.arange(
-        tables.d00.shape[0], dtype=jnp.float64
-    )  # 0..lmax (a static shape, unlike tables.lmax under jit)
+    ell = jnp.arange(tables.d00.shape[0], dtype=jnp.float64)  # 0..lmax
     llp1 = ell * (ell + 1.0)
     norm = (2.0 * ell + 1.0) / (4.0 * jnp.pi)
     # Deflection correlation functions on the quadrature nodes.
