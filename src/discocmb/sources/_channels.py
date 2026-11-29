@@ -86,10 +86,15 @@ def weighted_channels(channels):
     kernel's increments.
     """
 
-    m0, m1, m2, phi, kappa_prime, kappa = (channels[:, i] for i in range(6))
+    m0, m1, m2, phi = (channels[:, i] for i in range(4))
+    # The opacity and the optical depth are the background's, the same in every
+    # mode, so the first mode's give the visibility once per cosmology and save.
+    kappa_prime, kappa = channels[:, 4, :1], channels[:, 5, :1]
     emk = jnp.exp(-(kappa[:, :, -1:] - kappa))
     g = kappa_prime * emk
-    return jnp.stack([g * m0, g * m1, g * m2, phi, emk], axis=1)
+    return jnp.stack(
+        [g * m0, g * m1, g * m2, phi, jnp.broadcast_to(emk, m0.shape)], axis=1
+    )
 
 
 def cmb_sources(channels, tau):
