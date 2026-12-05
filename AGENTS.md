@@ -303,7 +303,16 @@ tests import building blocks from the private modules that define them. `_cosmol
      `j_l/x^2` directly so it interpolates through `x = 0`
    - `solve_cmb(cosmologies, grid=None, **solve_kwargs)`;
      without a grid the first cosmology's is built and the last kept
-     (`lru_cache(1)`). Gated against CLASS at l = 2..1200 (TT 0.5 percent,
+     (`lru_cache(1)`). It runs the three steps as one `jax.jit` program
+     with the grid an argument, keyed on `solve_kwargs` (unhashable ones
+     run the steps eagerly), and stacks the cosmologies into one array
+     per parameter first: a list goes in as one argument per parameter
+     and cosmology. With `lensed_spectra`, at B = 128 on the RTX 4070
+     SUPER, eager steps took 2.65 ms per cosmology, the list 0.83 and the
+     stack 0.43, as the paper's jitted script, plus 0.19 for DISCO-EB to
+     build the cosmologies (2026-12-05). The GRAVITAX paper's DISCO times (78.9
+     ms at B = 1 on an H200) match the eager path.
+     Gated against CLASS at l = 2..1200 (TT 0.5 percent,
      EE and TE 2.2 percent, `tests/test_cmb.py`, with reionization in
      `tests/test_reionization.py`) and, with `lensed_spectra`, every unlensed
      and lensed spectrum and `C_l^pp` within 0.5 percent to l = 2500

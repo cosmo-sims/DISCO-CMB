@@ -64,13 +64,18 @@ transfers = transfer_functions(values, grid)
 cl, dl = cmb_power_spectrum(transfers, batch)
 ```
 
-{py:func}`~discocmb.solve_cmb` runs all the steps together, for convenience:
+{py:func}`~discocmb.solve_cmb` runs all the steps together as one compiled
+program:
 
 ```python
 from discocmb import solve_cmb
 
 ells, cl, dl = solve_cmb(batch, grid=grid)
 ```
+
+To compose the steps yourself, wrap them in `jax.jit` and pass the grid as
+an argument, not as a constant of the function, so that its tables stay on
+the device.
 
 `cl` and `dl` are {py:class}`~discocmb.Spectra` with fields `tt`, `te`, `ee`
 and `pp`, each of shape `(n_cosmologies, grid.lmax + 1)` from $\ell = 0$.

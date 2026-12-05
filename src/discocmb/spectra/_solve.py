@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 
 import discoeb as eb
+import jax
 import numpy as np
 
 from .._cosmology import as_cosmologies, cosmology_of, fiducial
@@ -42,6 +43,10 @@ def solve_cmb(cosmologies, *, grid: Grid | None = None, **solve_kwargs):
        functions over the wave modes against the cosmologies' primordial
        spectra.
 
+    ``solve_cmb`` runs the three steps as one compiled program, traced
+    once per batch size, model and set of ``solve_kwargs``. Run one by one,
+    they took six times as long for a batch of 128.
+
     ``grid`` (from :meth:`~discocmb.Grid.from_fiducial`) fix the wave
     modes, save times, multipoles and operators. Build them once and pass
     them to every batch. Without them the first cosmology shapes the grid,
@@ -65,6 +70,33 @@ def solve_cmb(cosmologies, *, grid: Grid | None = None, **solve_kwargs):
     batch = as_cosmologies(cosmologies)
     if grid is None:
         grid = _fiducial_grid(*fiducial(batch[0]))
+    try:
+        options = _options(solve_kwargs)
+    except TypeError:
+        # an unhashable option, such as an array: run the steps one by one
+        cl, dl = _spectra(batch, grid, solve_kwargs)
+    else:
+        cl, dl = _compiled_spectra(_stacked(batch), grid, options)
+    return np.arange(grid.lmax + 1), cl, dl
+
+
+def _options(solve_kwargs: dict) -> tuple:
+    """Return ``solve_kwargs`` as the hashable key of :func:`_compiled_spectra`, else raise ``TypeError``."""
+
+    options = dict(solve_kwargs)
+    overrides = options.pop("error_weights", None)
+    key = (
+        tuple(sorted(options.items())),
+        None if overrides is None else tuple(sorted(overrides.items())),
+    )
+    hash(key)
+    return key
+
+
+def _spectra(batch: list, grid: Grid, solve_kwargs: dict):
+    """Return ``(C_l, D_l)`` of ``batch``: the solve, the transfer functions and the spectra."""
+
+    solve_kwargs = dict(solve_kwargs)
     solve_kwargs["error_weights"] = error_weights(
         type(batch[0]), solve_kwargs.get("error_weights")
     )
@@ -76,5 +108,37 @@ def solve_cmb(cosmologies, *, grid: Grid | None = None, **solve_kwargs):
         keep=[LineOfSightSources.keep],
         **solve_kwargs,
     )
-    cl, dl = cmb_power_spectrum(transfer_functions(values, grid), batch)
-    return np.arange(grid.lmax + 1), cl, dl
+    return cmb_power_spectrum(transfer_functions(values, grid), batch)
+
+
+def _stacked(batch: list):
+    """Return ``batch`` as one cosmology whose parameters are ``(n,)`` arrays.
+
+    A list goes into a program as one argument per parameter and
+    cosmology, 1408 for 128 ``LCDM`` cosmologies, which doubled the time of
+    the batch.
+    """
+
+    def stack(*values):
+        if all(isinstance(v, (int, float, np.number)) for v in values):
+            return np.asarray(values, dtype=np.result_type(*values))
+        return jax.numpy.stack(values)
+
+    return jax.tree.map(stack, *batch)
+
+
+@functools.partial(jax.jit, static_argnames=("options",))
+def _compiled_spectra(stacked, grid: Grid, options: tuple):
+    """:func:`_spectra` of :func:`_stacked`'s batch as one program, traced once per batch size, model and ``options`` (:func:`_options`).
+
+    The cosmologies and the grid are arguments, so the grid's tables stay
+    device buffers that every call reads in place.
+    """
+
+    n = jax.tree.leaves(stacked)[0].shape[0]
+    batch = [jax.tree.map(lambda v, i=i: v[i], stacked) for i in range(n)]
+    kwargs, overrides = options
+    solve_kwargs = dict(kwargs)
+    if overrides is not None:
+        solve_kwargs["error_weights"] = dict(overrides)
+    return _spectra(batch, grid, solve_kwargs)
