@@ -752,3 +752,38 @@ def test_massive_neutrinos_are_out_of_step_control():
     weights = error_weights(LCDM_MNU, {"psi_0_3": 0.1})
     np.testing.assert_array_equal(weights["psi_0_3"](k), 0.1)
     np.testing.assert_array_equal(weights["psi_0_3"](above), LENSING_RADIATION_WEIGHT)
+
+
+def test_named_massive_neutrinos_are_out_of_step_control_too():
+    """The bins of a species a model lists under a name (``nu1_psi``) weigh as ``psi`` does."""
+
+    from discoeb import LCDM
+    from discoeb.components.species import MassiveNeutrinos
+
+    from discocmb import error_weights
+    from discocmb.sources._component import (
+        K_MAX_CMB,
+        LENSING_RADIATION_WEIGHT,
+        _state_of,
+    )
+
+    assert [_state_of(n) for n in ("F_2", "psi_0_3", "nu1_psi_0_3", "delta_c")] == [
+        "F",
+        "psi",
+        "psi",
+        "c",
+    ]
+    model = LCDM.add(
+        MassiveNeutrinos.named("nu1"), MassiveNeutrinos.named("nu2"), name="LCDM+2nu"
+    )
+    weights = error_weights(model)
+    psi = [n for n in model.state_names() if "_psi_" in n]
+    assert {n.split("_")[0] for n in psi} == {"nu1", "nu2"}
+    k = np.array([1.0e-4, 0.1, K_MAX_CMB])
+    above = np.array([1.0, 3.0])
+    for name in psi:
+        assert not np.any(weights[name](k))
+        np.testing.assert_array_equal(weights[name](above), LENSING_RADIATION_WEIGHT)
+    # the other states weigh as in the model without the species
+    rest = error_weights(LCDM)
+    assert {n for n in weights if "_psi_" not in n} == set(rest)

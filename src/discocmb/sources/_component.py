@@ -88,6 +88,20 @@ The solve need not resolve their radiation as it does the CMB modes'. At
 trajectories they are, takes 58 ms in place of 73 for a batch of 128."""
 
 
+def _state_of(name: str) -> str:
+    """The state an element belongs to, without the name of its component's copy.
+
+    ``F_2`` is of ``F`` and ``psi_0_3`` of ``psi``, and so is ``nu1_psi_0_3``,
+    a bin of the massive neutrinos a model lists under the name ``nu1``
+    (``MassiveNeutrinos.named("nu1")``).
+    """
+
+    parts = name.split("_")
+    while len(parts) > 1 and parts[-1].isdigit():
+        parts.pop()
+    return parts[-1]
+
+
 def error_weights(model, overrides: dict | None = None) -> dict:
     """Return ``{state name: weight}`` for :func:`discoeb.solve_eb`'s ``error_weights``.
 
@@ -102,8 +116,9 @@ def error_weights(model, overrides: dict | None = None) -> dict:
     matches CLASS to 0.35 percent from ``l = 2``. A scalar tolerance of 1e-5
     reaches the same accuracy at 1.8 times the cost.
 
-    **Massive neutrinos.** The bins ``psi`` get weight zero, which takes them
-    out of step-size control. They stream freely to today, and resolving them
+    **Massive neutrinos.** The bins ``psi`` get weight zero, those of every
+    named species too (``nu1_psi``), which takes them out of step-size
+    control. They stream freely to today, and resolving them
     cost a massive-neutrino batch most of its steps. With the photon
     quadrupole and ``E_2`` weighted, the spectra stay as close to CLASS
     without them.
@@ -123,7 +138,7 @@ def error_weights(model, overrides: dict | None = None) -> dict:
 
     names = eb.state_names(model)
     weights: dict = {"F_2": polarization, "E_0": polarization}
-    weights.update((n, 0.0) for n in names if n.startswith("psi_"))
+    weights.update((n, 0.0) for n in names if _state_of(n) == "psi")
     weights.update(overrides or {})
 
     def radiation(k, inner=None):
@@ -134,6 +149,6 @@ def error_weights(model, overrides: dict | None = None) -> dict:
         return np.where(np.asarray(k) > K_MAX_CMB, LENSING_RADIATION_WEIGHT, base)
 
     for name in names:
-        if name.split("_")[0] in ("F", "E", "N", "psi"):
+        if _state_of(name) in ("F", "E", "N", "psi"):
             weights[name] = functools.partial(radiation, inner=weights.get(name))
     return weights
