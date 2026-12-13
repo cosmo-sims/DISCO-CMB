@@ -41,7 +41,8 @@ class LineOfSightSources(Component):
         self, delta_rho, delta_rho_streaming, momentum, stress, four_pi_G_a2, aH, k
     ):
         """Return the Weyl potential, including radiation under the streaming approximation."""
-        inv_k2 = 1.0 / (k * k)
+        inv_k = 1.0 / k
+        inv_k2 = inv_k * inv_k
         return (
             -four_pi_G_a2
             * (
@@ -60,7 +61,8 @@ class LineOfSightSources(Component):
         return monopole + 0.625 * Pi
 
     def m1(self, alpha, theta_b, k):
-        inv_k2 = 1.0 / (k * k)
+        inv_k = 1.0 / k
+        inv_k2 = inv_k * inv_k
         return k * (alpha + theta_b * inv_k2)
 
     def m2(self, Pi):

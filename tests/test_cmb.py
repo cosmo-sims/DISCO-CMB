@@ -109,6 +109,7 @@ CONVERGED = {"rtol": 1.0e-6, "atol": 1.0e-6, "max_steps": 200_000}
 # noise (the dark-energy density moves EE and TE, which have no late-time
 # source without reionization, by at most 1e-6 of themselves at the step).
 FD_RESOLVABLE = 1.0e-3
+CL_SECOND_DERIV_GATE = 2.0e-2  # of each spectrum's largest second derivative
 
 # CLASS truncates its own line-of-sight k-integration at k_max ~ 2.4 l_max / tau0,
 # so l_max_scalars must sit well above the multipoles under test or CLASS itself
@@ -607,6 +608,72 @@ def test_power_spectra_derivatives(benchmark):
     # one launch each: 2e-5 apart on modax 0.5.0 (1e-6 before it, when a
     # differentiated launch had the fp64 LU).
     np.testing.assert_allclose(grad, summed, rtol=1.0e-4, err_msg="grad vs summed jvp")
+
+
+@pytest.mark.skipif(not _cuda_available(), reason="numba-CUDA requires a CUDA GPU")
+def test_power_spectra_second_derivatives():
+    """``d2 D_l`` of TT, TE and EE in ``omega_b`` and ``omega_c``, by a derivative of the forward sensitivity.
+
+    ``jax.jvp`` of ``jax.jvp`` integrates, beside the two directions'
+    columns, the column of their pair, and the projection carries its
+    tangent. The reference is a central difference of the first derivative
+    at converged tolerances, as in :func:`test_power_spectra_derivatives`,
+    on the same float64 grid. The two agree within 1.2 percent of each
+    spectrum's largest second derivative (EE; TT and TE within 0.4 percent),
+    and a step three times larger moves the difference by as much, so that
+    is the reference's own error. The pair ``(omega_b, omega_c)`` taken in
+    either order is one number.
+    """
+
+    import jax
+    import jax.numpy as jnp
+    from discoeb import LCDM, derived_parameters
+
+    from discocmb import solve_cmb
+
+    cosmology = _perturbed_cosmologies(1)[0]
+    grid = _grid(cosmologies_of(LCDM, [cosmology]), ells=TT_ELLS, dtype=jnp.float64)
+    own = derived_parameters(cosmologies_of(LCDM, cosmology))
+    names = ("omega_b", "omega_c")
+    densities = jnp.stack([own[name][0] for name in names])
+
+    def spectrum(d, **tolerances):
+        _, _, dl = solve_cmb(
+            cosmologies_of(LCDM, cosmology).replace(**dict(zip(names, d))),
+            grid=grid,
+            split_derivatives=True,
+            **tolerances,
+        )
+        return jnp.stack(dl[:3])[:, 0, TT_ELLS]  # (3, n_ell): TT, TE, EE
+
+    def first(d, u, **tolerances):
+        return jax.jvp(lambda d: spectrum(d, **tolerances), (d,), (u,))[1]
+
+    def second(d, u, v):
+        return jax.jvp(lambda d: first(d, u), (d,), (v,))[1]
+
+    unit = jnp.eye(2)
+    for i, j in ((0, 0), (0, 1), (1, 1)):
+        sens = np.asarray(second(densities, unit[i], unit[j]))
+        assert np.isfinite(sens).all()
+        step = FD_STEP * abs(float(densities[j]))
+        plus, minus = (
+            np.asarray(first(densities.at[j].add(sign * step), unit[i], **CONVERGED))
+            for sign in (1.0, -1.0)
+        )
+        finite = (plus - minus) / (2.0 * step)
+        scale = np.abs(finite).max(axis=1, keepdims=True)
+        err = np.abs(sens - finite) / scale
+        s_, worst = np.unravel_index(np.argmax(err), err.shape)
+        assert err[s_, worst] < CL_SECOND_DERIV_GATE, (
+            f"d2 D_l^{SPECTRUM_NAMES[s_]}/d{names[i]} d{names[j]} at l={TT_ELLS[worst]}: "
+            f"{sens[s_, worst]:.8e} against central difference {finite[s_, worst]:.8e}, "
+            f"{err[s_, worst]:.3g} of the largest {scale[s_, 0]:.3e}"
+        )
+        if i != j:
+            swapped = np.asarray(second(densities, unit[j], unit[i]))
+            asymmetry = (np.abs(swapped - sens) / scale).max()
+            assert asymmetry < 1.0e-3, f"the two orders differ by {asymmetry:.3g}"
 
 
 # ---------------------------------------------------------------------------

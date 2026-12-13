@@ -330,6 +330,18 @@ tests import building blocks from the private modules that define them. `_cosmol
      finite difference of the same pipeline has the same error, so only
      CLASS shows it, and CLASS needs a relative step of 1e-2: at 1e-3 its own
      noise is 6 to 14 percent of the derivative
+   - Second derivatives (2026-12-13, on the modax, numba-enzyme and
+     DISCO-EB releases with second-order sensitivities): `jax.jvp` of
+     `jax.jvp`, or `jax.jacfwd` of `jax.jacfwd`, exact and with no finite
+     difference in the solve. On a float64 grid `d2 D_l` in `omega_b` and
+     `omega_c` is within 0.4 percent (TT, TE) and 1.2 percent (EE) of each
+     spectrum's largest value of a central difference of the first
+     derivative, the difference's own error
+     (`test_power_spectra_second_derivatives`). On the float32 grid a pair
+     takes 0.31 s and central differences of the first derivative are
+     noise. `sources` writes `1 / k^2` as `inv_k * inv_k`: a second sweep
+     of `1.0 / (k * k)` divides by `k^8`, below float32 at the five lowest
+     modes, and `m0`, `m1` and `phi` were NaN there
    - `--benchmark-disable` makes `benchmark.pedantic` call its target once
      with no warm-up round, so a test that deals its warm-up batch and its
      checked batch out of one iterator checks the wrong batch; the TT test
