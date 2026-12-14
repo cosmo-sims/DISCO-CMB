@@ -276,6 +276,20 @@ tests import building blocks from the private modules that define them. `_cosmol
    - `lensing_transfer`: the saved Weyl potential against the lensing kernel
      on the unstretched grid, exact below `LIMBER_L_MIN` = 30 (modes to
      `K_MAX_EXACT` = 1.2), Limber above
+   - `transfer_functions(values, grid, chunk=4)` (2026-12-14) projects four
+     cosmologies at a time in a `jax.lax.map` loop, as `lens` does. A
+     compiled program holds the temporaries of every chunk of modes at once,
+     and a forward-mode derivative multiplies them by its tangents. For a
+     second derivative of 16 cosmologies in seven parameters, 14 tangents
+     each, the program's temporaries (`compile().memory_analysis()`) take
+     11.7 GiB with `lensed_spectra`'s chunk at 16, 3.7 with it at 4 and 2.0
+     with both at 4, at the same time per launch. The test compares a chunk
+     with a batch of its size: `project`'s two `einsum`s run at the default
+     matmul precision and are 4e-5 (`Theta_l`, 3e-4 for a batch of five)
+     and 1e-4 (`E_l`) of the largest off the host's float64 for any batch
+     of two or more, 3e-7 for a batch of one or with `precision="highest"`,
+     which costs 2 percent of a batch of 128 and moves `D_l` by 1.4e-4. Not
+     changed yet
    - Rejected after measurement: FFTLog projection (needs 32768 log-chi points
      to resolve recombination and is an order of magnitude more work than the
      table contraction); in-kernel `Theta_l` accumulation (must solve on the

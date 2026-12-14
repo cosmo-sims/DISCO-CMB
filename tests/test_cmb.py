@@ -676,6 +676,58 @@ def test_power_spectra_second_derivatives():
             assert asymmetry < 1.0e-3, f"the two orders differ by {asymmetry:.3g}"
 
 
+@pytest.mark.skipif(not _cuda_available(), reason="numba-CUDA requires a CUDA GPU")
+def test_projection_in_chunks_is_the_projection():
+    """``transfer_functions(values, grid, chunk=2)`` of five cosmologies against each pair projected as a batch of two.
+
+    The last group holds one cosmology and a copy of it. A forward-mode
+    derivative goes through the loop with the values, here along the
+    direction from each cosmology's sources to the next one's, conformal
+    times included. The reference is a batch of the chunk's size: the
+    projection's products run at the default matmul precision, and those of
+    a batch of two and of five differ by 3e-4 of the largest ``Theta_l``.
+    """
+
+    import discoeb as eb
+    import jax
+    import jax.numpy as jnp
+    from discoeb import LCDM
+
+    from discocmb import LineOfSightSources, error_weights, transfer_functions
+
+    batch = cosmologies_of(LCDM, _perturbed_cosmologies(5))
+    grid = _grid(batch, ells=TT_ELLS)
+    values = eb.solve_eb(
+        batch,
+        grid.k_values,
+        grid.a_save,
+        extra=[LineOfSightSources],
+        keep=[LineOfSightSources.keep],
+        error_weights=error_weights(LCDM),
+    )
+    direction = jnp.roll(values, 1, axis=0) - values
+
+    def projected(values, direction, chunk=None):
+        def transfers(values):
+            out = transfer_functions(values, grid, chunk=chunk)
+            return out.theta, out.theta_e
+
+        return jax.jvp(transfers, (values,), (direction,))
+
+    in_chunks = projected(values, direction, chunk=2)
+    for group in ([0, 1], [2, 3], [4, 4]):
+        index = np.asarray(group)
+        apart = projected(values[index], direction[index])
+        for what, one, other in zip(("values", "derivative"), apart, in_chunks):
+            for name, a, b in zip(("Theta_l", "E_l"), one, other):
+                a, b = np.asarray(a), np.asarray(b)[..., index]
+                assert np.isfinite(b).all()
+                worst = np.abs(a - b).max() / np.abs(a).max()
+                assert worst < 1.0e-6, (
+                    f"{name} {what} of cosmologies {group}: {worst:.3g} of the largest"
+                )
+
+
 # ---------------------------------------------------------------------------
 # The line-of-sight sources derived from the component model (host, no GPU)
 # ---------------------------------------------------------------------------

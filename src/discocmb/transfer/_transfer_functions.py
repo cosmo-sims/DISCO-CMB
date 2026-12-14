@@ -59,7 +59,58 @@ def _extrapolated(weyl, k_values, k_lensing):
     return jnp.concatenate([weyl, more], axis=1)
 
 
-def transfer_functions(values, grid) -> Transfers:
+def _projected(channels, tau, idx, w, scale, grid, chunk):
+    """Return :func:`project`'s ``(Theta_l, E_l)`` of every cosmology, ``chunk`` of them at a time.
+
+    A compiled program need not run the chunks of :func:`project` along the
+    quadrature modes in turn, and holds their temporaries, arrays of
+    ``(n_k_fine, 3, n_chi)`` per cosmology, together. A forward-mode
+    derivative multiplies them by its tangents: for a second derivative of
+    16 cosmologies in seven parameters, 14 tangents each, the compiled
+    program's temporaries take 3.7 GiB, and 2.0 in chunks of four.
+    :func:`jax.lax.map` is a loop, whose body holds one group's.
+    """
+
+    layout, ops = grid.layout, grid.operators
+    lnk_fine = jnp.log(jnp.asarray(layout.k_fine))
+
+    def group(channels, tau, idx, w, scale):
+        return project(
+            channels,
+            tau,
+            idx,
+            w,
+            ops.band,
+            scale,
+            lnk_fine,
+            ops.lnk_knots,
+            ops.lnk_curvature,
+            ops.keep,
+            ops.bessel,
+            ops.bessel_e,
+            layout.spans,
+        )
+
+    arguments = (channels, tau, idx, w, scale)
+    n_c = scale.shape[0]
+    if chunk is None or chunk >= n_c:
+        return group(*arguments)
+    pad = (-n_c) % chunk  # of the last cosmology: zeros would have ``scale = 0``
+    groups = tuple(
+        jnp.concatenate([x, jnp.broadcast_to(x[-1:], (pad, *x.shape[1:]))]).reshape(
+            -1, chunk, *x.shape[1:]
+        )
+        for x in arguments
+    )
+    theta, theta_e = jax.lax.map(lambda one: group(*one), groups)
+
+    def joined(x):  # (n_groups, f, l, chunk) to (f, l, n_c)
+        return jnp.moveaxis(x, 0, 2).reshape(*x.shape[1:3], -1)[..., :n_c]
+
+    return joined(theta), joined(theta_e)
+
+
+def transfer_functions(values, grid, *, chunk: int | None = None) -> Transfers:
     """Return the :class:`Transfers` of the sources ``values`` that a solve kept on ``grid``.
 
     ``values`` is :func:`discoeb.solve_eb`'s ``(n_c, 7, n_k, n_save)`` of
@@ -74,6 +125,16 @@ def transfer_functions(values, grid) -> Transfers:
     project them onto the multipoles. The lensing potential's transfer
     reads the Weyl potential on the unstretched grid, since its kernel is
     broad in ``chi``.
+
+    ``chunk`` projects that many cosmologies at a time, in a loop of one
+    compiled program, and bounds the memory of the projection by the chunk
+    in place of the batch. The transfer functions are those of each group
+    projected as a batch of its own. Set it for a forward-mode derivative of
+    a batch, which projects every tangent of every cosmology, and
+    :func:`~discocmb.lensed_spectra`'s ``chunk`` with it: for a second
+    derivative of 16 cosmologies in seven parameters lensing 16 at a time
+    takes 11.7 GiB, lensing four at a time 3.7 GiB, all of it the
+    projection's, and both in fours 2.0 GiB.
     """
 
     layout, ops = grid.layout, grid.operators
@@ -88,21 +149,7 @@ def transfer_functions(values, grid) -> Transfers:
     chi_star = tau[:, -1] - tau[:, layout.i_star]
     scale = chi_star / layout.chi_star
     idx, w = resample_stencil(tau / scale[:, None], tau_save, tau_end)
-    theta, theta_e = project(
-        channels,
-        tau,
-        idx,
-        w,
-        ops.band,
-        scale,
-        jnp.log(jnp.asarray(layout.k_fine)),
-        ops.lnk_knots,
-        ops.lnk_curvature,
-        ops.keep,
-        ops.bessel,
-        ops.bessel_e,
-        layout.spans,
-    )
+    theta, theta_e = _projected(channels, tau, idx, w, scale, grid, chunk)
     shift_idx, shift_w = resample_stencil(tau, tau_save, tau_end)
     weyl = _extrapolated(channels[:, 3], layout.k_values, layout.k_lensing)
     theta_psi, limber = lensing_transfer(
