@@ -84,7 +84,8 @@ words, not counting the notebooks or the docstrings autodoc renders.
 Since 2026-11-28 it mirrors DISCO-EB's: `motivations.md`, `design.md`,
 `usage/` (spectra with lensing, derivatives), the notebooks of
 `examples/` through the symlink `docs/examples` (batched spectra,
-comparison with CLASS, Planck 2018 inference), and `api/`, one page per
+comparison with CLASS, Planck 2018 inference, and the three of the paper's
+Applications below), and `api/`, one page per
 stage in the order sources, grids, transfer, spectra, lensing, documenting
 only the names the DISCO-DJ III paper's pipelines or the Usage and
 Examples pages use (2026-11-29). The Planck
@@ -92,7 +93,40 @@ notebook downloads plik_lite, simall and the legacy chains from the PLA
 into `~/.cache/disco-cmb` (`DISCO_CMB_DATA`), wraps clipy's FITS reader
 to convert big-endian arrays (upstream clipy 0.15 still returns them), and
 samples massless-neutrino LCDM with RSA on (128 live points, 64 replaced)
-in 41 s; H0 sits above the chains', which have a 0.06 eV neutrino. The build renders the notebooks'
+in 41 s; H0 sits above the chains', which have a 0.06 eV neutrino.
+Three shorter notebooks (2026-12-16) each answer one question and save
+their figure into the folder `DISCO_CMB_FIGURES` names, for the paper's
+Applications section. `planck_2018_extensions` compares LCDM with
+`A_L` (a factor on `cl.pp` before `lensed_spectra`), `N_eff`, one
+neutrino's mass and the running (a `primordial` function) by nested
+sampling on plik_lite and simall, 512 live points and 128 replaced: 17
+to 18 minutes a run, 95 for the notebook; `ln B` is +1.7, +0.1, -2.1 and
+-2.4, each +- 0.27, and the Savage-Dickey ratio of each run agrees within
+0.45. A first run gave +1.8, +0.3, -1.6 and -2.3. `N_eff` is 2.72 +- 0.22
+and the mass below 0.41 eV at 95 percent, where Planck has 2.92 +- 0.19
+and 0.26 eV with low-l TT, the helium fraction from nucleosynthesis and
+three masses; which of these moves them is untested. A constant `w` was
+dropped, degenerate with `H_0` in the CMB.
+`neutrino_mass_profile` profiles the sum of three equal masses on
+plik_lite, simall's cubic spline and the DESI DR2 BAO (Aubourg's fit of
+`r_d`), with the Hessian of the solve: 7.8 s for it, 10.7 s for 16
+masses from 0.01 to 0.16 eV, 0.06 eV at `Delta chi^2` = 3.2 above the
+smallest mass, a parabola's minimum at -0.10 +- 0.06 eV (-0.14 on a grid
+to 0.31 eV), and posterior limits of 0.074, 0.112 and 0.145 eV for priors
+from 0, 0.06 and 0.10 eV (256 live points, 7 minutes; 10 minutes for the
+notebook). It reads simall's table through each row's natural cubic
+spline, where clipy reads a staircase with zero gradient and a linear
+interpolant has no Hessian, and sets `XLA_PYTHON_CLIENT_PREALLOCATE`
+first: clipy starts JAX on import, before DISCO-EB can turn its
+preallocation off. `light_relics_forecast` is the Fisher forecast of `N_eff` in
+seven parameters, with plik_lite's own Fisher matrix (`jax.jvp` of
+`jax.grad` in the spectra) beside the telescope's and `sigma(tau)` = 0.01
+on both: 0.231 and 0.076; the 49 second derivatives take 3.6 s, and four
+errors below and above the fiducial the Fisher matrix, the expansion and
+a batch give 16.0, 17.2, 18.2 and 16.0, 15.8, 16.1 (5 minutes). It
+downloads three noise curves from `simonsobs/so_noise_models` into the
+cache.
+The build renders the notebooks'
 stored outputs (`nb_execution_mode = "off"`), so rerun a notebook on the GPU
 (nbclient, in `.venv`) after a change that moves its numbers. `conf.py`
 reads a stage's re-exported constants' docstrings from its private modules
