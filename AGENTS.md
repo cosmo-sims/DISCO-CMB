@@ -135,6 +135,15 @@ returned NamedTuples (`Spectra`, `Transfers`, `LensedSpectra`) use
 sphinx-toolbox's `.. autonamedtuple::`, their fields documented by `#:`
 comments. `conf.py` registers `docutils_tab_width` (8), which
 sphinx-toolbox sets only while parsing reStructuredText pages.
+`self_dragged_dark_radiation` (2026-12-17) is the paper's listing 1 as a
+notebook: a subclass of DISCO-EB's `Fluid` with `w = cs2 = 1/3` as new
+defaults and a second `@derivative("theta")` method, `-gamma theta`, listed
+as `named("dr")`, against the same fluid without drag in one mode,
+`P(k)` and the lensed TT and EE (2.0, 2.5 and 2.9 percent at
+`gamma = 1e-2 / Mpc`, `omega_dr = 2e-6`). It needs a DISCO-EB after
+2.5.0: that release ignores a named subclass's new parameter defaults, so
+the fluid comes out cold and the drag does nothing. It was run with
+`PYTHONPATH` at a DISCO-EB checkout of `main` (e09dc32 or later).
 
 CI (`.github/workflows/`) mirrors modax's: `lint`, `types`, `tests`, `docs`
 (GitHub Pages) and `publish` (python-semantic-release on every push to

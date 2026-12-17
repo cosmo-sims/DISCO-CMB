@@ -73,6 +73,7 @@ examples/planck_2018_inference
 examples/planck_2018_extensions
 examples/neutrino_mass_profile
 examples/light_relics_forecast
+examples/self_dragged_dark_radiation
 ```
 
 ```{toctree}
