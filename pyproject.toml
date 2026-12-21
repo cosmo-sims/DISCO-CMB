@@ -28,6 +28,10 @@ dependencies = [
     # The Einstein-Boltzmann solve, through its interface, the discoeb
     # package; DISCO-EB brings JAX, modax and the CUDA stack.
     "disco-eb>=2.6.0",
+    # DISCO-EB's solver and its Enzyme kernels, at the first releases that
+    # differentiate the solve twice.
+    "modax-solvers>=0.8.0",
+    "numba-enzyme-cuda>=0.4.0",
     "numpy",
     "scipy",
 ]
