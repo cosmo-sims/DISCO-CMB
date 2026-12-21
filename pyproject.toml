@@ -27,11 +27,7 @@ classifiers = [
 dependencies = [
     # The Einstein-Boltzmann solve, through its interface, the discoeb
     # package; DISCO-EB brings JAX, modax and the CUDA stack.
-    "disco-eb>=2.6.0",
-    # DISCO-EB's solver and its Enzyme kernels, at the first releases that
-    # differentiate the solve twice.
-    "modax-solvers>=0.8.0",
-    "numba-enzyme-cuda>=0.4.0",
+    "disco-eb>=2.6.1",
     "numpy",
     "scipy",
 ]
@@ -39,9 +35,9 @@ dependencies = [
 [project.optional-dependencies]
 # DISCO-EB's extras, which pick JAX's CUDA build. Without one, JAX runs on
 # the CPU and the solver's GPU kernel fails to launch.
-cuda12 = ["disco-eb[cuda12]>=2.6.0"]
+cuda12 = ["disco-eb[cuda12]>=2.6.1"]
 # JAX's CUDA 13 build needs Python 3.11 or newer, so 3.10 needs `cuda12`.
-cuda13 = ["disco-eb[cuda13]>=2.6.0"]
+cuda13 = ["disco-eb[cuda13]>=2.6.1"]
 
 [project.urls]
 Documentation = "https://cosmo-sims.github.io/DISCO-CMB/"

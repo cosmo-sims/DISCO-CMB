@@ -49,8 +49,8 @@ and is `model.from_dict` over one or a list.
 
 The project has its own uv environment (`.venv`, Python 3.13 from
 `.python-version`). DISCO-EB comes from PyPI as `disco-eb`, and
-modax-solvers and numba-enzyme-cuda through it, with floors of their own
-here (0.8.0 and 0.4.0, the first to differentiate the solve twice). To work on both at once,
+modax-solvers and numba-enzyme-cuda through it (disco-eb 2.6.1 requires
+0.8.0 and 0.4.0, the first to differentiate the solve twice). To work on both at once,
 point a local `[tool.uv.sources]` entry at a DISCO-EB checkout and leave it
 uncommitted. The dev group brings pytest, `classy`, ruff, ty,
 pre-commit, and for the notebooks matplotlib, ipykernel, nbclient and, on
@@ -141,10 +141,9 @@ notebook: a subclass of DISCO-EB's `Fluid` with `w = cs2 = 1/3` as new
 defaults and a second `@derivative("theta")` method, `-gamma theta`, listed
 as `named("dr")`, against the same fluid without drag in one mode,
 `P(k)` and the lensed TT and EE (2.0, 2.5 and 2.9 percent at
-`gamma = 1e-2 / Mpc`, `omega_dr = 2e-6`). It needs a DISCO-EB after
-2.5.0: that release ignores a named subclass's new parameter defaults, so
-the fluid comes out cold and the drag does nothing. It was run with
-`PYTHONPATH` at a DISCO-EB checkout of `main` (e09dc32 or later).
+`gamma = 1e-2 / Mpc`, `omega_dr = 2e-6`). It needs disco-eb 2.6.1
+or later: earlier releases ignore a named subclass's new parameter
+defaults, so the fluid comes out cold and the drag does nothing.
 
 CI (`.github/workflows/`) mirrors modax's: `lint`, `types`, `tests`, `docs`
 (GitHub Pages) and `publish` (python-semantic-release on every push to
