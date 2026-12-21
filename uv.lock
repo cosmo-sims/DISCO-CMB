@@ -1630,9 +1630,9 @@ docs = [
 
 [package.metadata]
 requires-dist = [
-    { name = "disco-eb", specifier = ">=2.5.0" },
-    { name = "disco-eb", extras = ["cuda12"], marker = "extra == 'cuda12'", specifier = ">=2.5.0" },
-    { name = "disco-eb", extras = ["cuda13"], marker = "extra == 'cuda13'", specifier = ">=2.5.0" },
+    { name = "disco-eb", specifier = ">=2.6.0" },
+    { name = "disco-eb", extras = ["cuda12"], marker = "extra == 'cuda12'", specifier = ">=2.6.0" },
+    { name = "disco-eb", extras = ["cuda13"], marker = "extra == 'cuda13'", specifier = ">=2.6.0" },
     { name = "numpy" },
     { name = "scipy" },
 ]
@@ -1666,7 +1666,7 @@ docs = [
 
 [[package]]
 name = "disco-eb"
-version = "2.5.0"
+version = "2.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jax", version = "0.6.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -1679,9 +1679,9 @@ dependencies = [
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "typing-extensions", marker = "python_full_version < '3.11'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/dd/89/d8067fbe50ddbb182c099323dcd6aefc7928317ca5cc8357a45905eb8c55/disco_eb-2.5.0.tar.gz", hash = "sha256:d365a6c0187346e6b0b73cfa52dad6020cddee3b4a63662abc3f76d8590e6eee", size = 118998, upload-time = "2026-11-29T16:25:10.943Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a3/bc/a1fd468bdd16454ea2548b07fc2db9395fc8361a9b7a677f527b31cd35f3/disco_eb-2.6.0.tar.gz", hash = "sha256:121947716abe38e1b315f29fe88b5b21ae94288b7871395f321d24ad75841e1e", size = 122883, upload-time = "2026-12-21T17:06:03.82Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bd/c0/81d31ef45000802661f718f508da5125c035946c432cd7187720d4a63eba/disco_eb-2.5.0-py3-none-any.whl", hash = "sha256:f69c759b6167a05da948c428e8d38ef91004c4d348fe938daa63afeaa1130d29", size = 83980, upload-time = "2026-11-29T16:25:09.723Z" },
+    { url = "https://files.pythonhosted.org/packages/16/be/d9fac772138770f037763716624ea131e0852692cbe164fabe215df4b479/disco_eb-2.6.0-py3-none-any.whl", hash = "sha256:ebe308995f3c9eb539c5fb7c8bbe2e438668989ab4d5d9c03cad8466a0ee6e03", size = 85209, upload-time = "2026-12-21T17:06:02.504Z" },
 ]
 
 [package.optional-dependencies]
@@ -4053,15 +4053,15 @@ cu13 = [
 
 [[package]]
 name = "numba-enzyme-cuda"
-version = "0.3.1"
+version = "0.3.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "llvmlite" },
     { name = "numba" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/46/97/ee7889753fc6519b051e83fc6922ec021d65ba2b7c61df28d391634077a0/numba_enzyme_cuda-0.3.1.tar.gz", hash = "sha256:f51da624eb00713810e8f8e22fd915c1540f8ecff3cc54bdec47e8b506ea2331", size = 157305, upload-time = "2026-11-05T14:22:52.682Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/be/93/3f98f3e34c35669930a1b2c8de1d81a3a270de9190f31fdc56220995da53/numba_enzyme_cuda-0.3.3.tar.gz", hash = "sha256:f084f9f002346e3f53a0eef959d779c9cecb77cba6f95ef97728e05f43b3dcb5", size = 156753, upload-time = "2026-12-09T12:06:15.308Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/07/4b/134d38fdbd9218c844f0ce35ca9b195ba997e54c32cf1a5cabcf1f1f8e29/numba_enzyme_cuda-0.3.1-py3-none-manylinux_2_38_x86_64.whl", hash = "sha256:e1568e18be857ae52a78a88d23873054a441fc7251e56a7b2f6a17587f2f365c", size = 75873300, upload-time = "2026-11-05T14:22:49.212Z" },
+    { url = "https://files.pythonhosted.org/packages/80/69/9ecdccfe79848ca696f2a15d16ee6e382a489a1fbf8ce3a317ef956aec6a/numba_enzyme_cuda-0.3.3-py3-none-manylinux_2_34_x86_64.whl", hash = "sha256:f5cef4bbf333171df8d1f6353a603ad6e50f9a3f396ad894d242a2250f4f8d22", size = 56077083, upload-time = "2026-12-09T12:06:12.52Z" },
 ]
 
 [[package]]
