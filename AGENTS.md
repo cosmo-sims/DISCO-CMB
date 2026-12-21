@@ -94,39 +94,55 @@ notebook downloads plik_lite, simall and the legacy chains from the PLA
 into `~/.cache/disco-cmb` (`DISCO_CMB_DATA`), wraps clipy's FITS reader
 to convert big-endian arrays (upstream clipy 0.15 still returns them), and
 samples massless-neutrino LCDM with RSA on (128 live points, 64 replaced)
-in 41 s; H0 sits above the chains', which have a 0.06 eV neutrino.
+in 90 s after 42 s of compilation; H0 sits above the chains', which have a
+0.06 eV neutrino. Since 2026-12-21 the inference, extensions and neutrino
+mass notebooks compile the whole sampling loop into one program: `run` is a
+`jax.lax.while_loop` over blackjax's step, with the dead points of every
+iteration in a buffer of `MAX_ITERATIONS`, and the same keys give the same
+points as the old Python loop. disco-eb 2.6 warns when JAX starts before it
+is imported, and clipy starts it, so every notebook that imports clipy sets
+`XLA_PYTHON_CLIENT_PREALLOCATE` in its first code cell.
 Three shorter notebooks (2026-12-16) each answer one question and save
 their figure into the folder `DISCO_CMB_FIGURES` names, for the paper's
-Applications section. `planck_2018_extensions` compares LCDM with
-`A_L` (a factor on `cl.pp` before `lensed_spectra`), `N_eff`, one
-neutrino's mass and the running (a `primordial` function) by nested
-sampling on plik_lite and simall, 512 live points and 128 replaced: 17
-to 18 minutes a run, 95 for the notebook; `ln B` is +1.7, +0.1, -2.1 and
--2.4, each +- 0.27, and the Savage-Dickey ratio of each run agrees within
-0.45. A first run gave +1.8, +0.3, -1.6 and -2.3. `N_eff` is 2.72 +- 0.22
-and the mass below 0.41 eV at 95 percent, where Planck has 2.92 +- 0.19
-and 0.26 eV with low-l TT, the helium fraction from nucleosynthesis and
-three masses; which of these moves them is untested. A constant `w` was
-dropped, degenerate with `H_0` in the CMB.
+Applications section, whose text their prose follows (2026-12-21).
+`planck_2018_extensions` compares LCDM with `A_L` (a factor on `cl.pp`
+before `lensed_spectra`), `N_eff`, the sum of three equal neutrino masses
+and the running (a `primordial` function) by nested sampling on plik_lite
+and simall, 512 live points and 128 replaced: 18 to 19 minutes a run with
+compilation, 93 for the notebook. `ln B` is +1.77, -0.07, -1.77 and -2.45,
+each +- 0.27, as in the paper's table, and the Savage-Dickey ratio of each
+run agrees within 0.25. `A_L` is 1.171 +- 0.065, `N_eff` 2.73 +- 0.23 and
+the mass below 0.28 eV at 95 percent, where Planck has 2.92 +- 0.19 and
+0.26 eV with low-l TT and the helium fraction from nucleosynthesis. Which
+of these moves `N_eff` is untested. A constant `w` was dropped,
+degenerate with `H_0` in the CMB.
 `neutrino_mass_profile` profiles the sum of three equal masses on
 plik_lite, simall's cubic spline and the DESI DR2 BAO (Aubourg's fit of
-`r_d`), with the Hessian of the solve: 7.8 s for it, 10.7 s for 16
-masses from 0.01 to 0.16 eV, 0.06 eV at `Delta chi^2` = 3.2 above the
-smallest mass, a parabola's minimum at -0.10 +- 0.06 eV (-0.14 on a grid
-to 0.31 eV), and posterior limits of 0.074, 0.112 and 0.145 eV for priors
-from 0, 0.06 and 0.10 eV (256 live points, 7 minutes; 10 minutes for the
-notebook). It reads simall's table through each row's natural cubic
-spline, where clipy reads a staircase with zero gradient and a linear
-interpolant has no Hessian, and sets `XLA_PYTHON_CLIENT_PREALLOCATE`
-first: clipy starts JAX on import, before DISCO-EB can turn its
-preallocation off. `light_relics_forecast` is the Fisher forecast of `N_eff` in
-seven parameters, with plik_lite's own Fisher matrix (`jax.jvp` of
-`jax.grad` in the spectra) beside the telescope's and `sigma(tau)` = 0.01
-on both: 0.231 and 0.076; the 49 second derivatives take 3.6 s, and four
-errors below and above the fiducial the Fisher matrix, the expansion and
-a batch give 16.0, 17.2, 18.2 and 16.0, 15.8, 16.1 (5 minutes). It
-downloads three noise curves from `simonsobs/so_noise_models` into the
-cache.
+`r_d`) by a full Newton optimiser (2026-12-21): every step takes the value,
+the gradient and the Hessian of each point from the solve, `jax.jvp` of
+`jax.jacfwd` along each parameter, one launch per parameter for eight
+points. 16 points a launch did not fit 12 GB: the allocator waited
+forever for 4.65 GiB. The best fit takes 84 s, the 16 masses from 0.01 to
+0.16 eV 185 s and three massless neutrinos at zero mass 33 s, after
+which another step would gain at most 3e-3 in `ln L`. 0.06 eV lies at
+`Delta chi^2` = 3.45 above zero mass, a parabola's minimum at -0.085 +-
+0.061 eV, and the posterior limits are 0.075, 0.119 and 0.166 eV for
+priors from 0, 0.06 and 0.10 eV (256 live points, 43 iterations, 6.6
+minutes, and 15 minutes for the notebook). The posterior curves use twice
+Scott's bandwidth, which leaves no ripples in the sparse tails. It reads
+simall's table through each row's natural cubic spline, where clipy reads
+a staircase with zero gradient and a linear interpolant has no Hessian.
+`neff_h0_forecast` (`light_relics_forecast` until
+2026-12-21) is the Fisher forecast of `N_eff` and `H_0` in seven
+parameters, with plik_lite's own Fisher matrix (`jax.jvp` of `jax.grad` in
+the spectra) beside the telescope's and `sigma(tau)` = 0.01 on both:
+0.231 and 0.076 in `N_eff`, 1.66 and 0.62 km/s/Mpc in `H_0`, so SH0ES lies
+2.9 and 4.7 sigma from the fiducial `H_0`. The 49 second derivatives take
+3.5 s, and four errors below and above the fiducial the Fisher matrix,
+the expansion and a batch give 16.0, 18.3, 17.9 and 16.0, 16.9, 16.2.
+The expansion gave 17.2 and 15.8 before numba-enzyme-cuda 0.4.0 fixed
+nested jvp sweeps. It downloads three noise curves from
+`simonsobs/so_noise_models` into the cache.
 The build renders the notebooks'
 stored outputs (`nb_execution_mode = "off"`), so rerun a notebook on the GPU
 (nbclient, in `.venv`) after a change that moves its numbers. `conf.py`
