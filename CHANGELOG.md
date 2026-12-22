@@ -5,6 +5,69 @@ Releases are cut by python-semantic-release from the Conventional Commits on
 
 <!-- version list -->
 
+## v0.3.0 (2026-12-22)
+
+### Bug Fixes
+
+- Weigh named neutrino species' bins as psi
+  ([`0216cf5`](https://github.com/cosmo-sims/DISCO-CMB/commit/0216cf576d2a82021c1a9d868ebcad2522eae97b))
+
+- **deps**: Raise modax and numba-enzyme floors
+  ([`c73240f`](https://github.com/cosmo-sims/DISCO-CMB/commit/c73240fc3dcd81bdd6ada7cc4a09856e9024d93d))
+
+- **sources**: Write 1/k^2 as the square of 1/k
+  ([`8eaaec0`](https://github.com/cosmo-sims/DISCO-CMB/commit/8eaaec09c22e8ce1dd950bea6ca7021bed212302))
+
+### Build System
+
+- **deps**: Lock modax-solvers 0.8.0
+  ([`feba87e`](https://github.com/cosmo-sims/DISCO-CMB/commit/feba87ea0f326d8a1e35763339855c51038c244c))
+
+- **deps**: Require disco-eb>=2.6.0
+  ([`c32b9ce`](https://github.com/cosmo-sims/DISCO-CMB/commit/c32b9ce49a35eb80e84a3138e63ceac5e56476df))
+
+- **deps**: Require disco-eb>=2.6.1
+  ([`64ed0b2`](https://github.com/cosmo-sims/DISCO-CMB/commit/64ed0b25aae892006586d95f7557d4c5460a7aad))
+
+### Documentation
+
+- **examples**: Add dragged dark radiation
+  ([`a221c74`](https://github.com/cosmo-sims/DISCO-CMB/commit/a221c747a8c01e5aec5e884abdbdce1e64a1a6dd))
+
+- **examples**: Add the paper's three applications
+  ([`74a0a4d`](https://github.com/cosmo-sims/DISCO-CMB/commit/74a0a4d847c92c8cf1cbf0f7b25a006b2e2013a5))
+
+- **examples**: Define the applications' likelihoods
+  ([`b8af182`](https://github.com/cosmo-sims/DISCO-CMB/commit/b8af1822fb58b22c2cc4cb876ed8c788ec48af60))
+
+- **examples**: Expand the Planck notebook's intro
+  ([`18624e2`](https://github.com/cosmo-sims/DISCO-CMB/commit/18624e2209e352a63e80ba6699f90d01ccaed360))
+
+- **examples**: Profile the neutrino mass from zero
+  ([`d0d63b1`](https://github.com/cosmo-sims/DISCO-CMB/commit/d0d63b1f05ca8d837c361c190c5a3f7db82265d7))
+
+- **examples**: Rewrite applications from paper
+  ([`07784d7`](https://github.com/cosmo-sims/DISCO-CMB/commit/07784d7fde4f0b5768c36999b1bf864d7f421f99))
+
+- **examples**: Vary three equal neutrino masses
+  ([`6431835`](https://github.com/cosmo-sims/DISCO-CMB/commit/643183579f6368660923cfba455040620801ef4e))
+
+### Features
+
+- **transfer**: Project a batch in chunks
+  ([`1eeafa7`](https://github.com/cosmo-sims/DISCO-CMB/commit/1eeafa78449229dbbf9340fc539b8d7c805a29ba))
+
+### Performance Improvements
+
+- Compile solve_cmb as one program
+  ([`02c5933`](https://github.com/cosmo-sims/DISCO-CMB/commit/02c5933460a0ed895e77494d952d9667fce222c5))
+
+### Testing
+
+- Drop N_mnu from the reference cosmology
+  ([`fcf25e7`](https://github.com/cosmo-sims/DISCO-CMB/commit/fcf25e713426aa070d0d4bd0be247e4ef3483421))
+
+
 ## v0.2.1 (2026-11-29)
 
 ### Documentation
