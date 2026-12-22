@@ -5,6 +5,19 @@ Releases are cut by python-semantic-release from the Conventional Commits on
 
 <!-- version list -->
 
+## v1.0.0 (2026-12-22)
+
+### Features
+
+- Declare the public API stable
+  ([`aad4824`](https://github.com/cosmo-sims/DISCO-CMB/commit/aad4824e2f5b63a1d9661ebc68ce430b19f2009d))
+
+### Breaking Changes
+
+- The nine names that discocmb exports are now the stable API, and changes to them follow semantic
+  versioning.
+
+
 ## v0.3.0 (2026-12-22)
 
 ### Bug Fixes
