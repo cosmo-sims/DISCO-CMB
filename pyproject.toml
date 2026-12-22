@@ -97,15 +97,14 @@ override-dependencies = ["numba>=0.61", "llvmlite>=0.44"]
 [tool.semantic_release]
 # python-semantic-release (the `publish` workflow) reads the Conventional
 # Commits since the last `v*` tag, picks the next version, writes it here,
-# updates CHANGELOG.md, commits, tags and builds. Below 1.0.0 a `feat` bumps
-# the minor version and a `fix` or `perf` the patch; with `major_on_zero`
-# false, a breaking change bumps the minor too.
+# updates CHANGELOG.md, commits, tags and builds. A breaking change bumps the
+# major version, a `feat` the minor and a `fix` or `perf` the patch. With
+# `allow_zero_version` false, the first release after 0.x is 1.0.0.
 version_toml = ["pyproject.toml:project.version"]
 tag_format = "v{version}"
 commit_parser = "conventional"
 commit_message = "chore(release): v{version}"
-allow_zero_version = true
-major_on_zero = false
+allow_zero_version = false
 # uv.lock records the project's own version, so the build refreshes that one
 # entry and stages it with the release commit. `set -e`: the command is one
 # shell script, and without it a failed step is ignored.
