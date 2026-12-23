@@ -47,18 +47,20 @@ and explains how the pipeline fits together.
 
 <!-- start:install -->
 
-DISCO-CMB runs on an NVIDIA GPU. Install it from PyPI, which also installs DISCO-EB:
+Please install the code directly from PyPI:
 
 ```bash
 pip install "disco-cmb[cuda13]"   # or [cuda12], which Python 3.10 needs
 ```
 
-Without a GPU everything runs on the CPU: DISCO-EB's solve through [modax](https://github.com/lawrenceberry/modax)'s CPU target, one thread per core in single precision as on a GPU, and the projection and lensing in JAX. The solver's derivatives there need numba 0.61:
+In this case, we have configured the solver to run on NVIDIA GPUs, but AMD GPUs and CPUs are also supported:
 
 ```bash
-pip install disco-cmb "numba==0.61.2" "llvmlite==0.44.0" "numpy<2.3"
-export MODAX_TARGET=cpu JAX_PLATFORMS=cpu   # beside an installed CUDA stack
+export MODAX_TARGET=cpu JAX_PLATFORMS=cpu   # run on CPU only, no GPU required
+export MODAX_TARGET=hip JAX_PLATFORMS=gpu   # run on an AMD HIP GPU
 ```
+
+Making sure to install the relevant bindings denoted in the pyproject.toml file in place of `cuda`.
 
 <!-- end:install -->
 
