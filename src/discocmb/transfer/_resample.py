@@ -5,6 +5,8 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 
+from .._numerics import take_in_bounds
+
 RESAMPLE_STENCIL = 5
 """Points of :func:`resample_stencil`'s Lagrange stencil, centred on the node nearest each target.
 
@@ -78,13 +80,9 @@ def resample(x, shift_idx, shift_w):
     shape = x.shape[:-1] + shift_idx.shape[-1:]
     return sum(
         w[lead + (slice(None), a)]
-        * jnp.take_along_axis(
-            x,
-            jnp.broadcast_to((shift_idx + a)[lead + (slice(None),)], shape),
-            axis=-1,
-            # resample_stencil keeps every index in range
-            mode="promise_in_bounds",
-            wrap_negative_indices=False,
+        # resample_stencil keeps every index in range
+        * take_in_bounds(
+            x, jnp.broadcast_to((shift_idx + a)[lead + (slice(None),)], shape), -1
         )
         for a in range(shift_w.shape[-1])
     )

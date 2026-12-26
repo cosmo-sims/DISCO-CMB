@@ -5,7 +5,7 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 
-from .._numerics import trapezoid_weights
+from .._numerics import take_in_bounds, trapezoid_weights
 from ._resample import resample
 
 
@@ -63,12 +63,10 @@ def lensing_transfer(
     start, band = limber_weights
     n_ell, width, n_chi = band.shape
     rows = (start[:, None, :] + jnp.arange(width)[None, :, None]).reshape(-1, n_chi)
-    picked = jnp.take_along_axis(
+    picked = take_in_bounds(
         source.astype(band.dtype),
         jnp.broadcast_to(rows[None], (source.shape[0],) + rows.shape),
-        axis=1,
-        mode="promise_in_bounds",
-        wrap_negative_indices=False,
+        1,
     )
     picked = picked.reshape(source.shape[0], n_ell, width, n_chi)
     source_at = jnp.sum(picked * band[None], axis=2).astype(jnp.float64)

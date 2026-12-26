@@ -1,4 +1,4 @@
-"""Numerics shared by the stages: a cached builder, trapezoid weights and a cubic spline.
+"""Numerics shared by the stages: a cached builder, a gather, trapezoid weights and a cubic spline.
 
 :class:`Spline` is a natural cubic spline batched over the columns of ``y``,
 moved from DISCO-EB, which no longer uses it. :func:`curvature_band` gives
@@ -9,6 +9,7 @@ sampled spectra onto every multipole.
 from __future__ import annotations
 
 import functools
+import inspect
 
 import jax
 import jax.numpy as jnp
@@ -47,6 +48,26 @@ def array_cache(function):
 
     wrapper.cache_clear = cached.cache_clear  # ty: ignore[missing-attribute]
     return wrapper
+
+
+# JAX 0.6.2, the newest for Python 3.10, has no such argument and always wraps
+# a negative index: one more comparison and select per gather, the same values.
+_WRAPS_ALWAYS = (
+    "wrap_negative_indices" not in inspect.signature(jnp.take_along_axis).parameters
+)
+
+
+def take_in_bounds(x, indices, axis: int):
+    """Return ``jnp.take_along_axis(x, indices, axis)`` for indices the caller keeps in ``[0, n)``.
+
+    The gather checks no bound, and wraps no negative index where JAX lets
+    it skip that.
+    """
+    if _WRAPS_ALWAYS:
+        return jnp.take_along_axis(x, indices, axis=axis, mode="promise_in_bounds")
+    return jnp.take_along_axis(
+        x, indices, axis=axis, mode="promise_in_bounds", wrap_negative_indices=False
+    )
 
 
 def trapezoid_weights(x, xp=np):
