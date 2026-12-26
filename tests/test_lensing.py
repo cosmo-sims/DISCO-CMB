@@ -70,6 +70,9 @@ def _class_spectra(param, lmax=LMAX_CLASS):
             # CLASS's default time sampling of the sources (0.1) puts its own
             # C_2^{pp} 1.2 percent low; 0.01 is converged to 1e-4
             "perturbations_sampling_stepsize": 0.01,
+            # CLASS 3.3.4 takes the Limber approximation for C_l^{pp}
+            # above l = 10 already, 0.5 percent low at l = 11
+            "l_switch_limber": 40,
         }
     )
     try:
