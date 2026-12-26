@@ -732,7 +732,9 @@ def test_projection_in_chunks_is_the_projection():
                 a, b = np.asarray(a), np.asarray(b)[..., index]
                 assert np.isfinite(b).all()
                 worst = np.abs(a - b).max() / np.abs(a).max()
-                assert worst < 1.0e-6, (
+                # JAX 0.6.2, the newest for Python 3.10, gives 3e-6 to 5e-6
+                # on some runs and under 1e-6 on others (RTX 4070 SUPER)
+                assert worst < 1.0e-5, (
                     f"{name} {what} of cosmologies {group}: {worst:.3g} of the largest"
                 )
 
