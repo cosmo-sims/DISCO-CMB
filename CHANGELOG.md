@@ -5,6 +5,27 @@ Releases are cut by python-semantic-release from the Conventional Commits on
 
 <!-- version list -->
 
+## v1.1.0 (2026-12-26)
+
+### Build System
+
+- **deps**: Require disco-eb 2.7.0
+  ([`18241d5`](https://github.com/cosmo-sims/DISCO-CMB/commit/18241d543e2c6a22583d181ef5e3d613fe75729a))
+
+### Documentation
+
+- Say how the package reaches AMD GPUs
+  ([`50d2868`](https://github.com/cosmo-sims/DISCO-CMB/commit/50d2868b9ddcb119310b3a2932850441942f29dc))
+
+### Features
+
+- Add cpu and hip extras
+  ([`7bc5d03`](https://github.com/cosmo-sims/DISCO-CMB/commit/7bc5d03417e8b93984380a67bf035daadd3a12a8))
+
+- Run the kernel tests on modax's CPU target
+  ([`e0839b3`](https://github.com/cosmo-sims/DISCO-CMB/commit/e0839b3a364ce18c2d1ae91b74a9420864d78a87))
+
+
 ## v1.0.0 (2026-12-22)
 
 ### Features
