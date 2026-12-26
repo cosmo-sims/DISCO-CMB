@@ -27,21 +27,19 @@ classifiers = [
 dependencies = [
     # The Einstein-Boltzmann solve, through its interface, the discoeb
     # package; DISCO-EB brings JAX, modax and the CUDA stack.
-    "disco-eb>=2.6.1",
+    "disco-eb>=2.7.0",
     "numpy",
     "scipy",
 ]
 
 [project.optional-dependencies]
 # DISCO-EB's extras. `cuda12` and `cuda13` pick JAX's CUDA build.
-cuda12 = ["disco-eb[cuda12]>=2.6.1"]
+cuda12 = ["disco-eb[cuda12]>=2.7.0"]
 # JAX's CUDA 13 build needs Python 3.11 or newer, so 3.10 needs `cuda12`.
-cuda13 = ["disco-eb[cuda13]>=2.6.1"]
+cuda13 = ["disco-eb[cuda13]>=2.7.0"]
 # The CPU and AMD GPUs, through modax's targets (MODAX_TARGET=cpu or hip).
-# disco-eb 2.6.1 has neither extra, so these add nothing until the release
-# that carries its `cpu-amd` branch: raise the floor to it then.
-cpu = ["disco-eb[cpu]>=2.6.1"]
-hip = ["disco-eb[hip]>=2.6.1"]
+cpu = ["disco-eb[cpu]>=2.7.0"]
+hip = ["disco-eb[hip]>=2.7.0"]
 
 [project.urls]
 Documentation = "https://cosmo-sims.github.io/DISCO-CMB/"

@@ -65,7 +65,7 @@ pip install "disco-cmb[hip]"
 export MODAX_TARGET=hip   # run on an AMD HIP GPU
 ```
 
-AMD GPUs also need ROCm 10.0 and an environment without NVIDIA's `cuda-bindings`. [modax's AMD guide](https://github.com/lawrenceberry/modax/blob/cpu-amd/docs/usage/amd.md) gives the commands.
+AMD GPUs also need ROCm 10.0 and an environment without NVIDIA's `cuda-bindings`. [modax's AMD guide](https://lawrenceberry.github.io/modax/usage/amd.html) gives the commands.
 
 <!-- end:install -->
 

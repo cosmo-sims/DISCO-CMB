@@ -49,8 +49,8 @@ and is `model.from_dict` over one or a list.
 
 The project has its own uv environment (`.venv`, Python 3.13 from
 `.python-version`). DISCO-EB comes from PyPI as `disco-eb`, and
-modax-solvers and numba-enzyme-cuda through it (disco-eb 2.6.1 requires
-0.8.0 and 0.4.0, the first to differentiate the solve twice). To work on both at once,
+modax-solvers and numba-enzyme-cuda through it (disco-eb 2.7.0 requires
+0.9.0 and 0.5.0, for the CPU and HIP targets). To work on both at once,
 point a local `[tool.uv.sources]` entry at a DISCO-EB checkout and leave it
 uncommitted. The dev group brings pytest, `classy`, ruff, ty,
 pre-commit, and for the notebooks matplotlib, ipykernel, nbclient and, on
@@ -171,15 +171,13 @@ skip) and writes `discocmb-coverage.json` to the gist `COVERAGE_GIST_ID`
 with the secret `GIST_TOKEN`.
 
 The package has no device code of its own: on modax's CPU target
-(`MODAX_TARGET=cpu JAX_PLATFORMS=cpu`, with DISCO-EB's and modax's `cpu-amd`
-branches until a release carries them, and numba 0.61 for the solver's
+(`MODAX_TARGET=cpu JAX_PLATFORMS=cpu`, with numba 0.61 for the solver's
 Enzyme derivatives, as DISCO-EB's AGENTS.md sets up) the solve runs on
 every core in single precision, as on a GPU, and the rest in JAX on the
 CPU. The kernel tests run there too, `_cuda_available` asking
 `modax.device.available()`.
 
-The same branches carry modax's HIP target for AMD GPUs
-(`MODAX_TARGET=hip`). With no device code here there is nothing to port:
+modax also has a HIP target for AMD GPUs (`MODAX_TARGET=hip`). With no device code here there is nothing to port:
 DISCO-EB's solve compiles through `numba.hip` in single precision, and the
 projection and lensing are JAX. The test suite passes on an MI300X
 (`gfx942`), second derivatives included.
