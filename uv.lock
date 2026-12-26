@@ -1589,11 +1589,17 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+cpu = [
+    { name = "disco-eb" },
+]
 cuda12 = [
     { name = "disco-eb", extra = ["cuda12"] },
 ]
 cuda13 = [
     { name = "disco-eb", extra = ["cuda13"] },
+]
+hip = [
+    { name = "disco-eb" },
 ]
 
 [package.dev-dependencies]
@@ -1634,12 +1640,14 @@ docs = [
 [package.metadata]
 requires-dist = [
     { name = "disco-eb", specifier = ">=2.6.1" },
+    { name = "disco-eb", extras = ["cpu"], marker = "extra == 'cpu'", specifier = ">=2.6.1" },
     { name = "disco-eb", extras = ["cuda12"], marker = "extra == 'cuda12'", specifier = ">=2.6.1" },
     { name = "disco-eb", extras = ["cuda13"], marker = "extra == 'cuda13'", specifier = ">=2.6.1" },
+    { name = "disco-eb", extras = ["hip"], marker = "extra == 'hip'", specifier = ">=2.6.1" },
     { name = "numpy" },
     { name = "scipy" },
 ]
-provides-extras = ["cuda12", "cuda13"]
+provides-extras = ["cuda12", "cuda13", "cpu", "hip"]
 
 [package.metadata.requires-dev]
 dev = [

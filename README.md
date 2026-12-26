@@ -56,11 +56,16 @@ pip install "disco-cmb[cuda13]"   # or [cuda12], which Python 3.10 needs
 In this case, we have configured the solver to run on NVIDIA GPUs, but AMD GPUs and CPUs are also supported:
 
 ```bash
+pip install "disco-cmb[cpu]"
 export MODAX_TARGET=cpu JAX_PLATFORMS=cpu   # run on CPU only, no GPU required
-export MODAX_TARGET=hip JAX_PLATFORMS=gpu   # run on an AMD HIP GPU
 ```
 
-Making sure to install the relevant bindings denoted in the pyproject.toml file in place of `cuda`.
+```bash
+pip install "disco-cmb[hip]"
+export MODAX_TARGET=hip   # run on an AMD HIP GPU
+```
+
+AMD GPUs also need ROCm 10.0 and an environment without NVIDIA's `cuda-bindings`. [modax's AMD guide](https://github.com/lawrenceberry/modax/blob/cpu-amd/docs/usage/amd.md) gives the commands.
 
 <!-- end:install -->
 
