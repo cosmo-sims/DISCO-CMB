@@ -5,6 +5,22 @@ Releases are cut by python-semantic-release from the Conventional Commits on
 
 <!-- version list -->
 
+## v1.1.1 (2026-12-29)
+
+### Bug Fixes
+
+- Gather without a keyword JAX 0.6.2 lacks
+  ([`074f2ba`](https://github.com/cosmo-sims/DISCO-CMB/commit/074f2baa9aee62b80dd33d8cffc3a6f15c131f11))
+
+### Testing
+
+- Compare C_l^pp with an exact CLASS
+  ([`69be799`](https://github.com/cosmo-sims/DISCO-CMB/commit/69be7992fba1b1bdb8a29b77f6e60c0fa7550cdb))
+
+- Widen the chunked projection's bound
+  ([`d454bfa`](https://github.com/cosmo-sims/DISCO-CMB/commit/d454bfae485e6b8aae65665f7f10e726f49c3681))
+
+
 ## v1.1.0 (2026-12-26)
 
 ### Build System
