@@ -5,6 +5,14 @@ Releases are cut by python-semantic-release from the Conventional Commits on
 
 <!-- version list -->
 
+## v1.1.2 (2026-12-30)
+
+### Bug Fixes
+
+- **deps**: Require disco-eb 2.8.1 for numzyme
+  ([`90a70a8`](https://github.com/cosmo-sims/DISCO-CMB/commit/90a70a8f22c397bd619a2e7ed840b882110045bb))
+
+
 ## v1.1.1 (2026-12-29)
 
 ### Bug Fixes
