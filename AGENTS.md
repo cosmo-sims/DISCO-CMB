@@ -49,10 +49,10 @@ and is `model.from_dict` over one or a list.
 
 The project has its own uv environment (`.venv`, Python 3.13 from
 `.python-version`). DISCO-EB comes from PyPI as `disco-eb`, and
-modax-solvers and numba-enzyme-cuda through it (disco-eb 2.7.0 requires
-0.9.0 and 0.5.0, for the CPU and HIP targets). To work on both at once,
-point a local `[tool.uv.sources]` entry at a DISCO-EB checkout and leave it
-uncommitted. The dev group brings pytest, `classy`, ruff, ty,
+modax-solvers and numzyme through it (disco-eb 2.8.1 requires 0.11.0 and
+0.5.0, the first releases without `numba-enzyme-cuda`). To work on both at
+once, point a local `[tool.uv.sources]` entry at a DISCO-EB checkout and
+leave it uncommitted. The dev group brings pytest, `classy`, ruff, ty,
 pre-commit, and for the notebooks matplotlib, ipykernel, nbclient and, on
 Python 3.11+, blackjax, clipy-like and anesthetic (Planck 2018 example).
 Ruff ignores F821 in `examples/*.ipynb`: `%time x = ...` assigns names
@@ -416,7 +416,7 @@ tests import building blocks from the private modules that define them. `_cosmol
      finite difference of the same pipeline has the same error, so only
      CLASS shows it, and CLASS needs a relative step of 1e-2: at 1e-3 its own
      noise is 6 to 14 percent of the derivative
-   - Second derivatives (2026-12-13, on the modax, numba-enzyme and
+   - Second derivatives (2026-12-13, on the modax, numzyme and
      DISCO-EB releases with second-order sensitivities): `jax.jvp` of
      `jax.jvp`, or `jax.jacfwd` of `jax.jacfwd`, exact and with no finite
      difference in the solve. On a float64 grid `d2 D_l` in `omega_b` and
